@@ -32,6 +32,7 @@ San3aTech_Tool-kit/
 │
 ├── tools/                        # [UTILITIES] Standalone Web Tools
 │   ├── qr-generator.html         # Custom QR engine with branding
+│   ├── enclosure-generator/      # Laser-cut and 3D-printed project boxes
 │   ├── video-to-gif.html         # Client-side video processor
 │   ├── team-wigs.html            # Performance Dashboard (Team)
 │   └── individual-wigs.html      # Performance Dashboard (Individual)

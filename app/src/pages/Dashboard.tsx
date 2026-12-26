@@ -4,6 +4,7 @@ import {
   Video,
   PenTool,
   Workflow,
+  Box,
   CalendarDays,
   BookOpen,
   Bug,
@@ -60,6 +61,13 @@ const generalTools = [
     description: 'Pick a diagram template, fill it with AI from your notes, edit it and export it with San3a branding.',
     icon: Workflow,
     href: '/tools/diagram-studio/',
+    external: true
+  },
+  {
+    name: 'Enclosure Generator',
+    description: 'Pick your board and components, arrange them on a box, and download laser-cut, OpenSCAD or 3D-print files.',
+    icon: Box,
+    href: '/tools/enclosure-generator/',
     external: true
   },
   {

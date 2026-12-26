@@ -28,6 +28,7 @@ The whole site is one **Cloudflare Worker** with static assets. There is no sepa
 - **Retired, unlisted**: Team & Individual WIGs (`/tools/team-wigs.html`, `/tools/individual-wigs.html`). The pages are kept but removed from all navigation.
 - **QR Generator** and **Video to GIF**: `/tools/qr-generator.html`, `/tools/video-to-gif.html`. Run in the browser.
 - **Diagram Studio**: `/tools/diagram-studio/`. Public. A library of 26 Mermaid diagram templates. Users copy a ready prompt into any AI chat with their notes, paste the code back, edit it as blocks or code, and export a PNG, JPG, WebP or SVG with San3a branding and a footer credit. Code can be saved and reopened as `.txt`. Runs fully in the browser (Mermaid 11.4.1, bundled in `vendor/`). To add a template, append an object to `app/public/tools/diagram-studio/templates.js`.
+- **Enclosure Generator**: `/tools/enclosure-generator/`. Public. For any electronics course: pick a board and components, arrange them on a box, and download laser-cut files (DXF, SVG), editable OpenSCAD, or a 3D-print version (3MF, STL). Runs fully in the browser. See [Enclosure Generator](#enclosure-generator).
 
 ---
 
@@ -141,6 +142,37 @@ Notes:
 - The kit is built for its exact URL folder. If you move it, change `BASE_PATH` in `app/scripts/build-pcb-kit.mjs` and the card link in `CoursesHub.tsx`.
 - The Mods files keep their original names, some with spaces. Don't rename them.
 - The card on the Employability page is defined in `app/src/pages/CoursesHub.tsx`.
+
+---
+
+## Enclosure Generator
+
+Plain HTML and JavaScript in `app/public/tools/enclosure-generator/`, with no build step. The solid shapes come from [Manifold](https://github.com/elalish/manifold) 3.5.5 (Apache-2.0) and the preview from [three.js](https://threejs.org) 0.180 (MIT), both bundled in `vendor/`.
+
+| File | What it does |
+| :--- | :--- |
+| `boards.js` | The library: boards, components, example projects and screw sizes. **Most changes happen here.** |
+| `geometry.js` | The design settings, where everything sits, problem checks, and the 3D-print box. |
+| `shapes.js` | Polygons, pyramids, roofs and merged shapes: the outline, and the axes of every wall. A plain box does not use it. |
+| `plates.js` | Laser-cut panels and OpenSCAD code for those shapes, with joints at any angle. |
+| `laser.js` | The finger-joint panels, the cut sheet, DXF and SVG. |
+| `scad.js` | Writes the same laser-cut box as editable OpenSCAD code. |
+| `models.js` | Realistic 3D models of the boards and components, built in code at real size. |
+| `viewer.js` | 3D preview and dragging. |
+| `export.js` | Writes STL, 3MF and ZIP files. |
+| `app.js` | The form, undo, share links and downloads. |
+
+One design object (saved as `design.json`) feeds all of them, so the 3D view and the files cannot drift apart. The finger-joint rules exist twice, in `laser.js` and `scad.js`: change both, and the test compares them.
+
+- **Add a board**: copy an entry in `BOARDS`. Measure from the front-left corner of the board, in millimetres.
+- **Add a component**: copy an entry in `PARTS`. `body` is the space it takes behind the panel, with plugs and wires. Then draw it in `COMPONENTS` in `models.js`, or leave out `solid` to show only its opening. A test checks that the model fits its space and its opening.
+- **Where the sizes come from**: the 3D view, part list and measured drawings of the San3a Academy Bench simulator, where it has the part. The models are redrawn here in code, so no Fritzing artwork is included.
+- **Defaults**: M3 screws and 0.2 mm tolerance (joints, lid, and every side of a component). A few parts start with smaller screws because their own holes are smaller: OLED, HC-SR501, SG90 (M2) and Raspberry Pi 4 (M2.5).
+- **Suggested size**: `suggest()` in `geometry.js` places the chosen components again in a box without extra room and keeps the smallest result.
+- **Shapes**: `shape`, `sides`, `taper` and `roof` in the design describe the main shape, and `add` holds up to four rectangles or polygons that are merged with it. Merged boxes have straight walls and a flat lid. Wall names: `a1`, `a2`... on the main shape, `b1`... on the first added shape. The ready-made choices are `PRESETS` in `app.js`.
+- **Joints that are not square**: a finger is only as long as the angle allows (see the top of `plates.js`), so small gaps stay visible on the outside and these boxes need glue. The tip of a laser-cut roof stays open.
+- **After any change** run `npm run test:enclosure` from `app/`. It builds every board as laser-cut and 3D-printed boxes and checks closed solids, fit, joints and the cut sheet. With [OpenSCAD](https://openscad.org) installed, it also renders the exported code and compares every panel.
+- Designs are saved in the visitor's browser and inside the share link. Nothing is uploaded.
 
 ---
 

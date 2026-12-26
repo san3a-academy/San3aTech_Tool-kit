@@ -14,6 +14,7 @@ import {
   Video,
   PenTool,
   Workflow,
+  Box,
   CalendarDays,
   Menu,
   X
@@ -134,6 +135,7 @@ function App() {
                   <ExternalNavLink href="/tools/video-to-gif.html" icon={<Video size={20} />} label="Video to GIF" />
                   <ExternalNavLink href="/whiteboard/index.html" icon={<PenTool size={20} />} label="Online Whiteboard" newTab />
                   <ExternalNavLink href="/tools/diagram-studio/" icon={<Workflow size={20} />} label="Diagram Studio" />
+                  <ExternalNavLink href="/tools/enclosure-generator/" icon={<Box size={20} />} label="Enclosure Generator" />
                   <ExternalNavLink href="/calendar/index.html" icon={<CalendarDays size={20} />} label="Crash Courses Calendar" />
                 </div>
               </div>
