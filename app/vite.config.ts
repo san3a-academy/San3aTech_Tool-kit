@@ -40,6 +40,15 @@ export default defineConfig({
       }
     }),
     {
+      // Show the dashboard only once React has drawn it. Without this, coming
+      // back from a tool flashes an empty page.
+      name: 'render-blocking-entry',
+      transformIndexHtml: {
+        order: 'post',
+        handler: (html) => html.replace('<script type="module" crossorigin', '<script type="module" blocking="render" crossorigin')
+      }
+    },
+    {
       name: 'onboarding-rewrite',
       configureServer(server) {
         server.middlewares.use((req, _res, next) => {

@@ -9,7 +9,20 @@
     <!-- San3a Academy brand tokens: colors, type (Arvo, Source Sans 3, Montserrat, IBM Plex Sans Arabic), spacing -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <!-- Short fade between the dashboard and the tools. Keep it inline: from a linked file Chrome can read it too late. -->
+    <style>@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }</style>
     <link rel="stylesheet" href="/brand/san3a-tokens.css">
+
+    <!-- Fetch a tool page as soon as someone points at its link, so it opens faster.
+         Prefetch only: prerender would run analytics and open whiteboard sessions. -->
+    <script type="speculationrules">
+      {
+        "prefetch": [{
+          "where": { "href_matches": ["/tools/*", "/whiteboard/*", "/calendar/*", "/code-create/*", "/employability/*"] },
+          "eagerness": "moderate"
+        }]
+      }
+    </script>
 
     <!-- Yandex.Metrika counter -->
     <script type="text/javascript">

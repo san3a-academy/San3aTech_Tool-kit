@@ -52,7 +52,7 @@ const generalTools = [
     name: 'Online Whiteboard',
     description: 'Live shared board for online sessions.',
     icon: PenTool,
-    href: '/whiteboard/index.html',
+    href: '/whiteboard/',
     external: true,
     newTab: true
   },
@@ -74,7 +74,7 @@ const generalTools = [
     name: 'Crash Courses Calendar',
     description: 'Live schedule for all crash courses and workshops.',
     icon: CalendarDays,
-    href: '/calendar/index.html',
+    href: '/calendar/',
     external: true
   }
 ];

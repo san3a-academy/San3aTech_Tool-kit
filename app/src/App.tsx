@@ -133,10 +133,10 @@ function App() {
                 <div className="space-y-1">
                   <ExternalNavLink href="/tools/qr-generator.html" icon={<QrCode size={20} />} label="QR Generator" />
                   <ExternalNavLink href="/tools/video-to-gif.html" icon={<Video size={20} />} label="Video to GIF" />
-                  <ExternalNavLink href="/whiteboard/index.html" icon={<PenTool size={20} />} label="Online Whiteboard" newTab />
+                  <ExternalNavLink href="/whiteboard/" icon={<PenTool size={20} />} label="Online Whiteboard" newTab />
                   <ExternalNavLink href="/tools/diagram-studio/" icon={<Workflow size={20} />} label="Diagram Studio" />
                   <ExternalNavLink href="/tools/enclosure-generator/" icon={<Box size={20} />} label="Enclosure Generator" />
-                  <ExternalNavLink href="/calendar/index.html" icon={<CalendarDays size={20} />} label="Crash Courses Calendar" />
+                  <ExternalNavLink href="/calendar/" icon={<CalendarDays size={20} />} label="Crash Courses Calendar" />
                 </div>
               </div>
             </div>

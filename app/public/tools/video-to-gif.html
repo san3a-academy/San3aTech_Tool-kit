@@ -10,6 +10,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="icon" type="image/png" href="/brand/favicon.png">
+    <!-- Short fade between the dashboard and the tools. Keep it inline: from a linked file Chrome can read it too late. -->
+    <style>@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }</style>
     <link rel="stylesheet" href="/brand/san3a-tokens.css">
 
     <!-- Styles -->
@@ -17,7 +19,7 @@
     <link rel="stylesheet" href="../styles/video-to-gif.css">
 
     <!-- GIF Generation Library -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/gif.js/0.2.0/gif.js"></script>
+    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/gif.js/0.2.0/gif.js"></script>
 
     <!-- Yandex.Metrika counter -->
     <script type="text/javascript">
@@ -280,8 +282,8 @@
     </main>
 
     <!-- Scripts -->
-    <script src="../scripts/main.js"></script>
-    <script src="../scripts/video-to-gif.js"></script>
+    <script defer src="../scripts/main.js"></script>
+    <script defer src="../scripts/video-to-gif.js"></script>
 </body>
 
 </html>

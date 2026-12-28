@@ -6,8 +6,10 @@
   <title>Diagram Studio - San3a Toolkit</title>
   <meta name="description" content="Free San3a Academy tool: pick a diagram template, turn your text into a diagram with any AI chat, edit it and export it with San3a branding.">
   <link rel="icon" type="image/png" href="/brand/favicon.png">
+  <!-- Short fade between the dashboard and the tools. Keep it inline: from a linked file Chrome can read it too late. -->
+  <style>@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }</style>
   <link rel="stylesheet" href="studio.css">
-  <script src="vendor/mermaid-11.4.1.min.js"></script>
+  <script defer src="vendor/mermaid-11.4.1.min.js"></script>
 </head>
 <body>
   <header class="topbar">
@@ -164,8 +166,8 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
-  <script src="templates.js"></script>
-  <script src="blocks.js"></script>
-  <script src="studio.js"></script>
+  <script defer src="templates.js"></script>
+  <script defer src="blocks.js"></script>
+  <script defer src="studio.js"></script>
 </body>
 </html>
