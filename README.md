@@ -181,6 +181,7 @@ One design object (saved as `design.json`) feeds all of them, so the 3D view and
 ## Adding a new tool
 
 - **Static page**: put it in `app/public/` (for example `app/public/tools/my-tool.html`).
+  - For a smooth change from the dashboard, copy the inline `@view-transition` `<style>` line from the head of another tool page, and load scripts with `defer`.
 - **General tool**: add a link in the sidebar (`app/src/App.tsx`) and a card in `app/src/pages/Dashboard.tsx`.
 - **Course tool**: add an entry to that course's `tools` list in `app/src/pages/CoursesHub.tsx`.
 - **Separate app with its own build**: keep the source in `app/tools-src/` and build its output into `app/public/`, like the PCB kit.
