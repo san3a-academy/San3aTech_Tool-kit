@@ -1,0 +1,13 @@
+# How long browsers may keep files that rarely change. Cloudflare reads this for every file it serves.
+# /assets/ is left out on purpose: the service worker keeps those files, and a page that is opened
+# in the middle of a deploy must be able to ask again.
+/tools/enclosure-generator/fonts/*
+  Cache-Control: public, max-age=2592000
+/brand/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/tools/enclosure-generator/vendor/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/tools/diagram-studio/vendor/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/employability/pcb-design-and-manufacturing/assets/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800

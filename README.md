@@ -113,6 +113,9 @@ Public onboarding links (Discord invite, survey forms, etc.) are plain `vars` in
 - `/login`, `/api/login` and `/api/session` still exist so old links don't break, but nothing requires them. `ACCESS_PASSWORD` is no longer needed.
 - The sheet URLs never reach the browser: pages fetch `/api/csv/<name>` and the Worker fetches the sheet. Anyone can now read that sheet data through those routes.
 
+### Daily request limit
+Cloudflare's free plan counts every request that starts the Worker (100,000 a day), but static files are free and unlimited. `run_worker_first` in `app/wrangler.jsonc` lists the only addresses that start it: `/api/*` and the two onboarding links. **Do not set it to `true`**: then every image and script counts again. `app/public/_headers` tells browsers how long to keep files that rarely change.
+
 ### Service worker (PWA)
 The React app is installable and cached offline. Only React routes (`/` and `/courses/*`) fall back to the cached app shell. Every other page loads from the network. The PCB kit is not precached. If you add a new React route outside `/courses`, add it to `navigateFallbackAllowlist` in `app/vite.config.ts`.
 
@@ -158,6 +161,10 @@ Plain HTML and JavaScript in `app/public/tools/enclosure-generator/`, with no bu
 | `shapes.js` | Polygons, pyramids, roofs and merged shapes: the outline, and the axes of every wall. A plain box does not use it. |
 | `plates.js` | Laser-cut panels and OpenSCAD code for those shapes, with joints at any angle. |
 | `laser.js` | The finger-joint panels, the cut sheet, DXF and SVG. |
+| `nest.js` | Packs the parts close together on the sheets, for one box or many copies. |
+| `bench.js` | Opens a San3a Bench project (.zip, circuit.json or share link) and places its components. |
+| `wiring.js` | The wires of a Bench project: their way through the box, their length, the wiring list. |
+| `bom.js` | The parts list (electronics, wires, screws, box) and its CSV file. |
 | `scad.js` | Writes the same laser-cut box as editable OpenSCAD code. |
 | `models.js` | Realistic 3D models of the boards and components, built in code at real size. |
 | `viewer.js` | 3D preview and dragging. |
@@ -173,8 +180,10 @@ One design object (saved as `design.json`) feeds all of them, so the 3D view and
 - **Suggested size**: `suggest()` in `geometry.js` places the chosen components again in a box without extra room and keeps the smallest result.
 - **Shapes**: `shape`, `sides`, `taper` and `roof` in the design describe the main shape, and `add` holds up to four rectangles or polygons that are merged with it. Merged boxes have straight walls and a flat lid. Wall names: `a1`, `a2`... on the main shape, `b1`... on the first added shape. The ready-made choices are `PRESETS` in `app.js`.
 - **Joints that are not square**: a finger is only as long as the angle allows (see the top of `plates.js`), so small gaps stay visible on the outside and these boxes need glue. The tip of a laser-cut roof stays open.
+- **San3a Bench projects**: `BENCH_PARTS` in `bench.js` says which component each Bench part becomes and on which side it starts. `vendor/bench-reader.js` is the Bench's own code for reading circuits, compiled. When the Bench gets new boards or parts, make it again with `npm run build:bench-reader -- "/path/to/San3a-Academy-Benc"`, then run the tests: they name every part without a plan. The Bench can also open this page directly with its share code: `/tools/enclosure-generator/#share=...`.
+- **Cut sheet**: `nest.js` works on a 1 mm grid, tries several orders and quarter turns, and keeps the best result. The space between parts is never smaller than the setting. It does not know about wood grain.
 - **After any change** run `npm run test:enclosure` from `app/`. It builds every board as laser-cut and 3D-printed boxes and checks closed solids, fit, joints and the cut sheet. With [OpenSCAD](https://openscad.org) installed, it also renders the exported code and compares every panel.
-- Designs are saved in the visitor's browser and inside the share link. Nothing is uploaded.
+- The design and the last 100 undo steps are saved in the visitor's browser (`localStorage`: `san3a-enclosure`, `san3a-enclosure-past`), so a refresh loses nothing. A share link holds the design only. Nothing is uploaded.
 
 ---
 
@@ -185,7 +194,7 @@ One design object (saved as `design.json`) feeds all of them, so the 3D view and
 - **General tool**: add a link in the sidebar (`app/src/App.tsx`) and a card in `app/src/pages/Dashboard.tsx`.
 - **Course tool**: add an entry to that course's `tools` list in `app/src/pages/CoursesHub.tsx`.
 - **Separate app with its own build**: keep the source in `app/tools-src/` and build its output into `app/public/`, like the PCB kit.
-- **Password protection**: add the path to `PROTECTED_PATHS` in `app/worker/index.ts`.
+- **Pages that need the Worker** (a password check, an API): add the path to `run_worker_first` in `app/wrangler.jsonc` and handle it in `app/worker/index.ts`. Without the first step the Worker never sees the request.
 
 ---
 

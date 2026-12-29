@@ -55,6 +55,15 @@ export const BOARDS = {
       { label: 'Board USB port', side: 'left', at: 38.1, z: 1.6, w: 13, h: 8, body: [9, 7, 3.2], over: 1 }
     ]
   },
+  'esp32-exp38': {
+    name: 'ESP32 expansion board (38 pins)',
+    note: 'With the ESP32 plugged in. These sizes come from the drawing in the Bench, not from a real board, so measure yours before cutting. It is held at its corners.',
+    l: 84.9, w: 62, t: 1.6, top: 20, under: 4, holes: [], screw: 'M3', mount: 'corners',
+    ports: [
+      { label: 'Power jack', side: 'left', at: 17, z: 6, w: 11.5, h: 12.5, body: [9, 13.5, 11], over: 1 },
+      { label: 'ESP32 USB port', side: 'left', at: 31, z: 14, w: 13, h: 9, over: 0 }
+    ]
+  },
   'uno': {
     name: 'Arduino Uno R3',
     note: 'Leave more room above if you plug in a shield.',
@@ -134,10 +143,13 @@ export const PARTS = {
   'ultrasonic': { name: 'Ultrasonic HC-SR04', group: 'Sensors', shape: 'pair', w: 16, h: 16, fit: true, gap: 26, body: [45, 26, 16], off: [0, -2.6], out: 9, solid: true },
   'pir': { name: 'Motion sensor HC-SR501', group: 'Sensors', shape: 'round', w: 23, h: 23, fit: true, sx: 28.5, sy: 0, screw: 'M2', body: [33, 28, 18], off: [0, -1.5], out: 12, solid: true },
   'ir': { name: 'IR obstacle sensor', group: 'Sensors', shape: 'rect', w: 12, h: 6, fit: true, body: [14, 10, 46], off: [0, 1], out: 4, solid: true },
+  'lm35': { name: 'Temperature sensor LM35', group: 'Sensors', shape: 'rect', w: 4.8, h: 3.8, fit: true, body: [8, 6, 16], out: 3, solid: true },
+  'ldr-module': { name: 'Light sensor module (LDR)', group: 'Sensors', shape: 'round', w: 5.2, h: 5.2, fit: true, body: [16, 10, 52], out: 1, solid: true },
   'ldr': { name: 'Light sensor (LDR)', group: 'Sensors', shape: 'round', w: 5.2, h: 5.2, fit: true, body: [8, 8, 8], out: 1, solid: true },
   'button12': { name: 'Push button (12 mm)', group: 'Controls', shape: 'round', w: 12, h: 12, fit: true, body: [17, 17, 22], out: 5, solid: true },
   'button16': { name: 'Push button (16 mm)', group: 'Controls', shape: 'round', w: 16, h: 16, fit: true, body: [21, 21, 28], out: 5, solid: true },
   'toggle': { name: 'Toggle switch (6 mm)', group: 'Controls', shape: 'round', w: 6, h: 6, fit: true, body: [14, 14, 22], out: 14, solid: true },
+  'slide': { name: 'Slide switch (small, glued)', group: 'Controls', shape: 'rect', w: 8.6, h: 4.4, fit: true, body: [10, 6, 12], out: 4, solid: true },
   'rocker': { name: 'Rocker switch (19 x 13)', group: 'Controls', shape: 'rect', w: 18.8, h: 12.8, fit: true, body: [21, 15, 24], out: 4, solid: true },
   'round-rocker': { name: 'Round ON/OFF switch (20 mm)', group: 'Controls', shape: 'round', w: 20, h: 20, fit: true, body: [23.2, 23.2, 24], out: 4, solid: true },
   'pot': { name: 'Potentiometer with knob', group: 'Controls', shape: 'round', w: 7, h: 7, fit: true, body: [17, 24, 16], off: [0, -3.5], out: 14, solid: true },
@@ -146,6 +158,7 @@ export const PARTS = {
   'led': { name: 'LED (5 mm)', group: 'Light, sound and motion', shape: 'round', w: 5, h: 5, fit: true, body: [7, 7, 12], out: 5, solid: true },
   'rgb-led': { name: 'RGB LED (5 mm)', group: 'Light, sound and motion', shape: 'round', w: 5, h: 5, fit: true, body: [7, 7, 12], out: 5, solid: true },
   'buzzer': { name: 'Buzzer (12 mm)', group: 'Light, sound and motion', shape: 'round', w: 12, h: 12, fit: true, body: [14, 14, 13], out: 1, solid: true },
+  'hw508': { name: 'Buzzer module HW-508', group: 'Light, sound and motion', shape: 'round', w: 12, h: 12, fit: true, body: [16, 28, 14], off: [0, -5], out: 0, solid: true },
   'servo': { name: 'Servo SG90', group: 'Light, sound and motion', shape: 'rect', w: 22.8, h: 12.2, fit: true, sx: 27.8, sy: 0, screw: 'M2', body: [33, 13, 26], out: 8, solid: true },
   'fan': { name: 'Fan 50 mm (5010)', group: 'Light, sound and motion', shape: 'round', w: 47, h: 47, sx: 40, sy: 40, screw: 'M3', body: [50, 50, 14], solid: true },
   'usb-c': { name: 'USB-C cable', group: 'Power and cables', shape: 'rect', w: 13, h: 8, body: [13, 8, 1] },
@@ -156,6 +169,9 @@ export const PARTS = {
   'l298n': { name: 'Motor driver L298N', group: 'Modules to screw down', shape: 'none', w: 43, h: 43, sx: 37, sy: 37, screw: 'M3', body: [43, 43, 34], solid: true },
   'mpu': { name: 'Motion module MPU6050', group: 'Modules to screw down', shape: 'none', w: 21, h: 16, sx: 15.24, sy: 0, shift: [0, 5.5], screw: 'M3', body: [21, 16, 24], solid: true },
   'rcwl': { name: 'Microwave motion RCWL-0516 (tape)', group: 'Modules to screw down', shape: 'none', w: 35.9, h: 17.3, body: [36, 17.5, 18], solid: true },
+  'tilt': { name: 'Tilt switch KY-017 (tape)', group: 'Modules to screw down', shape: 'none', w: 15, h: 18.5, body: [17, 20, 20], solid: true },
+  'mosfet': { name: 'MOSFET switch module (tape)', group: 'Modules to screw down', shape: 'none', w: 17, h: 34, body: [19, 36, 24], solid: true },
+  'mini-bb': { name: 'Mini breadboard (170 points)', group: 'Modules to screw down', shape: 'none', w: 47, h: 35, body: [47, 35, 30], solid: true },
   'module': { name: 'Other module (4 screws)', group: 'Modules to screw down', shape: 'none', w: 46, h: 26, sx: 40, sy: 20, screw: 'M3', body: [46, 26, 20], solid: true },
   'rect': { name: 'Rectangle', group: 'Plain holes', shape: 'rect', w: 15, h: 10, body: [15, 10, 1] },
   'round': { name: 'Round hole', group: 'Plain holes', shape: 'round', w: 10, h: 10, body: [10, 10, 1] }

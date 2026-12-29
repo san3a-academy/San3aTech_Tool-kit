@@ -24,6 +24,7 @@ export const DEFAULTS = {
   sheet: 3, play: 0.2, kerf: 0.15,                // laser: material thickness, joint clearance, laser cut width
   fit: 0.2,                                       // room on every side of a component in its opening
   sheetW: 600, sheetH: 400, labels: true,         // laser: size of the material, part names on the sheet
+  copies: 1, gap: 2,                              // laser: how many boxes to cut, space between parts
   l: 63.5, w: 25.4, t: 1.6, top: 6, under: 10,   // board size, or inside size for an empty box
   inside: 30,                                     // inside height, empty box only
   mount: 'corners', screw: 'M3', holeL: 62, holeW: 42,
@@ -31,13 +32,14 @@ export const DEFAULTS = {
   wall: 2, floor: 2, lid: 2, radius: 3, tol: 0.2,
   close: 'screws', fix: 'pilot',
   vents: 'none', tabs: false,
-  cuts: []                                        // [{part, face, x, z, w, h, sx, sy, screw, turn}]
+  circuit: null,                                  // a Bench project, see toCircuit() in bench.js
+  cuts: []                                        // [{part, face, x, z, w, h, sx, sy, screw, turn, ref}]. ref: id of the Bench part
 };
 
 // [min, max] for every number, used by the form and when a shared link is opened.
 export const LIMITS = {
   ...SHAPE_LIMITS,
-  l: [10, 300], w: [10, 300], sheet: [1.5, 12], play: [0, 0.6], fit: [0, 1], kerf: [0, 0.6], sheetW: [100, 2000], sheetH: [100, 2000],
+  l: [10, 300], w: [10, 300], sheet: [1.5, 12], play: [0, 0.6], fit: [0, 1], kerf: [0, 0.6], sheetW: [100, 2000], sheetH: [100, 2000], copies: [1, 60], gap: [0.5, 20],
   t: [0.6, 15], top: [2, 120], under: [0, 60], inside: [8, 200],
   holeL: [4, 295], holeW: [4, 295],
   roomLeft: [0, 150], roomRight: [0, 150], roomFront: [0, 150], roomBack: [0, 150], roomTop: [0, 150],
@@ -65,6 +67,8 @@ export function clean(input) {
   out.tabs = src.tabs === true;
   out.follow = src.follow === true;
   out.sides = Math.round(out.sides);
+  out.copies = Math.round(out.copies);
+  out.circuit = cleanCircuit(src.circuit);
   out.add = (Array.isArray(src.add) ? src.add : []).slice(0, MAX_ADD).filter((s) => s && typeof s === 'object').map((s) => ({
     kind: s.kind === 'polygon' ? 'polygon' : 'box',
     sides: Math.round(clamp(s.sides, ADD_LIMITS.sides, 6)), on: Math.round(clamp(s.on, ADD_LIMITS.on, 1)),
@@ -80,7 +84,8 @@ export function clean(input) {
       x: clamp(c.x, CUT_LIMITS.x, 0), z: clamp(c.z, CUT_LIMITS.z, 0),
       w: clamp(c.w, CUT_LIMITS.w, PARTS[c.part].w), h: clamp(c.h, CUT_LIMITS.h, PARTS[c.part].h),
       sx: clamp(c.sx, CUT_LIMITS.sx, PARTS[c.part].sx || 0), sy: clamp(c.sy, CUT_LIMITS.sy, PARTS[c.part].sy || 0),
-      screw: Object.hasOwn(SCREWS, c.screw) ? c.screw : PARTS[c.part].screw || 'M3', turn: c.turn === true
+      screw: Object.hasOwn(SCREWS, c.screw) ? c.screw : PARTS[c.part].screw || 'M3', turn: c.turn === true,
+      ...(out.circuit?.parts.some((q) => q.id === c.ref) ? { ref: c.ref } : {})
     }));
   // Wall names differ between a plain box (front, left...) and the other shapes (a1, a2, b1...)
   if (isPlain(out)) out.cuts.forEach((c) => { if (!FACES.includes(c.face)) c.face = (c.face[0] === 'a' && boxWall(c.face)) || 'front'; });
@@ -89,6 +94,20 @@ export function clean(input) {
     for (const c of out.cuts) if (!d.faces[c.face]) c.face = lostWall(d, c.face);
   }
   return out;
+}
+
+/** Only the shops that the Bench links to, so a design link cannot send anyone to another site. */
+const SHOPS = /^https:\/\/(www\.ram-e-shop\.com|makerselectronics\.com|ampere-electronics\.com|lampatronics\.com)\/[^\s"'<>]*$/;
+
+/** A circuit from a link may hold anything, so only short texts and numbers in the right places are kept. */
+function cleanCircuit(c) {
+  if (!c || !Array.isArray(c.parts) || !Array.isArray(c.links) || !Object.hasOwn(BOARDS, c.board)) return null;
+  const text = (v, n = 40) => (typeof v === 'string' ? v.slice(0, n) : '');
+  const parts = c.parts.slice(0, 80).filter((q) => q && text(q.id)).map((q) => ({ id: text(q.id), type: text(q.type), name: text(q.name, 60), value: text(q.value), tag: text(q.tag, 4), shop: SHOPS.test(q.shop) ? q.shop.slice(0, 300) : '' }));
+  const has = new Set(parts.map((q) => q.id));
+  const end = (e) => (e && (e.part === 'board' || has.has(e.part)) ? { part: e.part, pin: text(e.pin), label: text(e.label), ...(e.part === 'board' ? { x: clamp(e.x, [-20, 320], 0), y: clamp(e.y, [-20, 320], 0) } : {}) } : null);
+  const links = c.links.slice(0, 300).map((l) => ({ a: end(l?.a), b: end(l?.b), color: /^#[0-9a-f]{6}$/i.test(l?.color) ? l.color : '#3b82f6' })).filter((l) => l.a && l.b && l.a.part !== 'board');
+  return { name: text(c.name), board: c.board, breadboard: c.breadboard === true, parts, links };
 }
 
 /** The wall that takes over when a wall is gone: the one that faces the same way. */
@@ -394,6 +413,9 @@ export function place(p, part, face, wantX = 0, extra = {}) {
     const more = Math.ceil(other + PARTS[part].body[2] + 1 - (d.H - d.floor));
     if (other && more > 0) { const k = d.hasBoard ? 'roomTop' : 'inside'; tries.push(tryPlace(clean({ ...p, [k]: p[k] + more }), part, face, wantX, extra, true, 14)); }
   }
+  // Something on the lid and something on a wall may need more height to pass each other
+  const high = layout(p).hasBoard ? 'roomTop' : 'inside';
+  for (let more = 6; !tries.some(Boolean) && more <= 48; more += 6) tries.push(tryPlace(clean({ ...p, [high]: p[high] + more }), part, face, wantX, extra, true, 4));
   const cost = (q) => { const s = layout(q).size; return s.x * s.y * s.z; };
   return tries.filter(Boolean).sort((a, b) => cost(a) - cost(b))[0] || tryPlace(p, part, face, wantX, extra, false, 40);
 }
@@ -408,6 +430,7 @@ function tryPlace(p, part, face, wantX, extra, strict, turns) {
     const others = [...bodies(p, d).map((b) => ({ ...b, pad: 1.5 })),
       ...d.ports.filter((q) => q.side === face).map((q) => { const u = q.at + (face === 'left' || face === 'right' ? d.by : d.bx), v = d.pcbTop + q.z; return { face, u: [u - q.w / 2, u + q.w / 2], v: [v - q.h / 2, v + q.h / 2], pad: 1.5 }; })
     ].filter((b) => b.face === face);
+    if (face === 'floor') others.push(...openings({ ...p, cuts: [] }, d).filter((o) => o.face === 'floor').map((o) => ({ u: [o.u - o.w / 2, o.u + o.w / 2], v: [o.v - o.h / 2, o.v + o.h / 2], pad: 1.5 })));
     if (flat && face === 'floor' && d.hasBoard) others.push({ u: [d.bx, boardSpace(p, d).max[0]], v: [d.by, d.by + p.w], pad: 3 });
     // USB plugs sit level with the board. Everything else starts in the middle of the face.
     const z0 = flat ? 0 : part.includes('usb') && d.hasBoard ? d.pcbTop + 1.6 : Math.max((d.floor + d.H) / 2, d.floor + 1 + bh / 2 - ov);
@@ -486,7 +509,7 @@ function searchFace(p, part, face, wantX, extra, above) {
 /** A complete starting design. Keeps the maker's own machine settings from `current`. */
 export function example(id, current = {}) {
   const e = EXAMPLES[id];
-  const machine = Object.fromEntries(['method', 'sheet', 'play', 'kerf', 'fit', 'sheetW', 'sheetH', 'labels'].filter((k) => k in current).map((k) => [k, current[k]]));
+  const machine = Object.fromEntries(['method', 'sheet', 'play', 'kerf', 'fit', 'sheetW', 'sheetH', 'labels', 'copies', 'gap'].filter((k) => k in current).map((k) => [k, current[k]]));
   let p = clean({ ...boardSettings(e.board), ...machine, ...e.shape, name: id });
   for (const [part, face, x, turn = false] of e.add) p = place(p, part, face, x, { turn });
   return { ...(suggest(p) ?? p) };

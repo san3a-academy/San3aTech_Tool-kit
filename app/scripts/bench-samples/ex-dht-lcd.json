@@ -1,0 +1,196 @@
+{
+  "version": 1,
+  "board": {
+    "type": "esp32-devkitc-38",
+    "rgbLedPin": 48,
+    "x": -72,
+    "y": 0,
+    "rotation": 0,
+    "expansion": "3V3"
+  },
+  "breadboard": {
+    "type": "GS-830",
+    "x": 0,
+    "y": 0,
+    "railsSplit": false
+  },
+  "parts": [
+    {
+      "id": "dht1",
+      "type": "dht11",
+      "x": 77.47,
+      "y": 17.78,
+      "rotation": 0,
+      "props": {}
+    },
+    {
+      "id": "lcd1",
+      "type": "lcd1602-i2c",
+      "x": 40,
+      "y": 100,
+      "rotation": 0,
+      "props": {
+        "address": "0x27"
+      }
+    }
+  ],
+  "wires": [
+    {
+      "id": "w1",
+      "from": {
+        "item": "board",
+        "pin": "L-2-V"
+      },
+      "to": {
+        "item": "bb",
+        "pin": "T+1"
+      },
+      "color": "#f5a524",
+      "points": [],
+      "kind": "MF"
+    },
+    {
+      "id": "w2",
+      "from": {
+        "item": "board",
+        "pin": "L-2-G"
+      },
+      "to": {
+        "item": "bb",
+        "pin": "T-1"
+      },
+      "color": "#1b1b1b",
+      "points": [],
+      "kind": "MF"
+    },
+    {
+      "id": "w3",
+      "from": {
+        "item": "board",
+        "pin": "P5V-1"
+      },
+      "to": {
+        "item": "bb",
+        "pin": "B+1"
+      },
+      "color": "#e5484d",
+      "points": [],
+      "kind": "MF"
+    },
+    {
+      "id": "w4",
+      "from": {
+        "item": "board",
+        "pin": "L-2-G"
+      },
+      "to": {
+        "item": "bb",
+        "pin": "B-1"
+      },
+      "color": "#1b1b1b",
+      "points": [],
+      "kind": "MF"
+    },
+    {
+      "id": "w5",
+      "from": {
+        "item": "board",
+        "pin": "R-13-S"
+      },
+      "to": {
+        "item": "bb",
+        "pin": "a30"
+      },
+      "color": "#22c55e",
+      "points": [],
+      "kind": "MF"
+    },
+    {
+      "id": "w6",
+      "from": {
+        "item": "bb",
+        "pin": "a31"
+      },
+      "to": {
+        "item": "bb",
+        "pin": "T+25"
+      },
+      "color": "#f5a524",
+      "points": [],
+      "kind": "MM"
+    },
+    {
+      "id": "w7",
+      "from": {
+        "item": "bb",
+        "pin": "a32"
+      },
+      "to": {
+        "item": "bb",
+        "pin": "T-26"
+      },
+      "color": "#1b1b1b",
+      "points": [],
+      "kind": "MM"
+    },
+    {
+      "id": "w8",
+      "from": {
+        "item": "lcd1",
+        "pin": "GND"
+      },
+      "to": {
+        "item": "bb",
+        "pin": "B-13"
+      },
+      "color": "#1b1b1b",
+      "points": [],
+      "kind": "MM"
+    },
+    {
+      "id": "w9",
+      "from": {
+        "item": "lcd1",
+        "pin": "VCC"
+      },
+      "to": {
+        "item": "bb",
+        "pin": "B+14"
+      },
+      "color": "#e5484d",
+      "points": [],
+      "kind": "MM"
+    },
+    {
+      "id": "w10",
+      "from": {
+        "item": "lcd1",
+        "pin": "SDA"
+      },
+      "to": {
+        "item": "board",
+        "pin": "R-6-S"
+      },
+      "color": "#a855f7",
+      "points": [],
+      "kind": "MF"
+    },
+    {
+      "id": "w11",
+      "from": {
+        "item": "lcd1",
+        "pin": "SCL"
+      },
+      "to": {
+        "item": "board",
+        "pin": "R-3-S"
+      },
+      "color": "#14b8a6",
+      "points": [],
+      "kind": "MF"
+    }
+  ],
+  "pinLayout": 2,
+  "boardLayout": 2,
+  "breadboard2": null
+}

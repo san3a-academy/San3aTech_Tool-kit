@@ -1,0 +1,214 @@
+{
+  "version": 1,
+  "pinLayout": 2,
+  "boardLayout": 2,
+  "board": {
+    "type": "esp32-s3-devkitc-1-n16r8",
+    "rgbLedPin": 48,
+    "x": -3.69,
+    "y": -8,
+    "rotation": 270
+  },
+  "breadboard": {
+    "type": "GS-830",
+    "x": 0,
+    "y": 0,
+    "railsSplit": false
+  },
+  "parts": [
+    {
+      "id": "btn1",
+      "type": "pushbutton-round",
+      "x": 72,
+      "y": -12,
+      "rotation": 0,
+      "props": {}
+    },
+    {
+      "id": "tog1",
+      "type": "toggle-switch",
+      "x": 98,
+      "y": -4,
+      "rotation": 0,
+      "props": {}
+    },
+    {
+      "id": "tilt1",
+      "type": "ky017-tilt",
+      "x": 128.27,
+      "y": 17.78,
+      "rotation": 0,
+      "props": {}
+    }
+  ],
+  "wires": [
+    {
+      "id": "w1",
+      "from": {
+        "item": "board",
+        "pin": "J1-1"
+      },
+      "to": {
+        "item": "bb",
+        "pin": "T+1"
+      },
+      "color": "#f5a524",
+      "points": [],
+      "kind": "MF"
+    },
+    {
+      "id": "w2",
+      "from": {
+        "item": "board",
+        "pin": "J1-22"
+      },
+      "to": {
+        "item": "bb",
+        "pin": "T-1"
+      },
+      "color": "#1b1b1b",
+      "points": [],
+      "kind": "MF"
+    },
+    {
+      "id": "w3",
+      "from": {
+        "item": "board",
+        "pin": "J1-21"
+      },
+      "to": {
+        "item": "bb",
+        "pin": "B+1"
+      },
+      "color": "#e5484d",
+      "points": [],
+      "kind": "MF"
+    },
+    {
+      "id": "w4",
+      "from": {
+        "item": "board",
+        "pin": "J3-1"
+      },
+      "to": {
+        "item": "bb",
+        "pin": "B-1"
+      },
+      "color": "#1b1b1b",
+      "points": [],
+      "kind": "MF"
+    },
+    {
+      "id": "w5",
+      "from": {
+        "item": "board",
+        "pin": "J1-4"
+      },
+      "to": {
+        "item": "btn1",
+        "pin": "1"
+      },
+      "color": "#3b82f6",
+      "points": [],
+      "kind": "MF"
+    },
+    {
+      "id": "w6",
+      "from": {
+        "item": "btn1",
+        "pin": "2"
+      },
+      "to": {
+        "item": "bb",
+        "pin": "T-22"
+      },
+      "color": "#1b1b1b",
+      "points": [],
+      "kind": "MM"
+    },
+    {
+      "id": "w7",
+      "from": {
+        "item": "board",
+        "pin": "J1-5"
+      },
+      "to": {
+        "item": "tog1",
+        "pin": "COM"
+      },
+      "color": "#22c55e",
+      "points": [],
+      "kind": "MF"
+    },
+    {
+      "id": "w8",
+      "from": {
+        "item": "tog1",
+        "pin": "L1"
+      },
+      "to": {
+        "item": "bb",
+        "pin": "T-30"
+      },
+      "color": "#1b1b1b",
+      "points": [],
+      "kind": "MM"
+    },
+    {
+      "id": "w9",
+      "from": {
+        "item": "tog1",
+        "pin": "L2"
+      },
+      "to": {
+        "item": "bb",
+        "pin": "T+32"
+      },
+      "color": "#f5a524",
+      "points": [],
+      "kind": "MM"
+    },
+    {
+      "id": "w10",
+      "from": {
+        "item": "bb",
+        "pin": "b50"
+      },
+      "to": {
+        "item": "bb",
+        "pin": "T-40"
+      },
+      "color": "#1b1b1b",
+      "points": [],
+      "kind": "MM"
+    },
+    {
+      "id": "w11",
+      "from": {
+        "item": "bb",
+        "pin": "b51"
+      },
+      "to": {
+        "item": "bb",
+        "pin": "T+41"
+      },
+      "color": "#f5a524",
+      "points": [],
+      "kind": "MM"
+    },
+    {
+      "id": "w12",
+      "from": {
+        "item": "board",
+        "pin": "J1-6"
+      },
+      "to": {
+        "item": "bb",
+        "pin": "a52"
+      },
+      "color": "#eab308",
+      "points": [],
+      "kind": "MF"
+    }
+  ]
+}

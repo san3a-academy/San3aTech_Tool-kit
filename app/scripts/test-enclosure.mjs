@@ -13,7 +13,7 @@ const dir = new URL('../public/tools/enclosure-generator/', import.meta.url);
 const { default: Module } = await import(new URL('vendor/manifold.js', dir));
 const { BOARDS, EXAMPLES, PARTS, SCREWS } = await import(new URL('boards.js', dir));
 const { DEFAULTS, FACES, bodies, boardSettings, build: buildPrint, check, clean, example, layout, makeRoom, openings, place, suggest } = await import(new URL('geometry.js', dir));
-const { buildLaser, checkLaser, fingers, toDXF, toSVG } = await import(new URL('laser.js', dir));
+const { buildLaser, checkLaser, fillSheet, fingers, oneSheet, toDXF, toSVG } = await import(new URL('laser.js', dir));
 const { toSCAD } = await import(new URL('scad.js', dir));
 const { toSTL, to3MF } = await import(new URL('export.js', dir));
 // models.js imports 'three' by name. The page finds it with an import map, Node with this small hook.
@@ -238,20 +238,45 @@ test('laser: clearance and kerf do separate jobs', () => {
   assert.ok(Math.abs(hole(a) - 5) < 1e-6 && Math.abs(hole(c) - 4.9) < 1e-6, 'holes shrink by half the kerf');
 });
 
+/** Every part lies on its sheet, and the space between two parts is at least `gap` minus the 0.1 mm of rounding. */
+function checkSheet(sheet, gap, name) {
+  const grown = sheet.cuts.filter((c) => !c.inside).map((c) => {
+    const x = c.points.map((q) => q[0]), y = c.points.map((q) => q[1]), left = c.sheet * (sheet.w + 20);
+    const box = [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)];
+    assert.ok(box[0] >= left && box[2] <= left + sheet.w && box[1] >= 0 && box[3] <= sheet.h, `${name}: part off the sheet`);
+    return { box, shape: wasm.CrossSection.ofPolygons([polyArea2(c.points) < 0 ? [...c.points].reverse() : c.points]).offset(gap / 2 - 0.05, 'Round') };
+  });
+  grown.forEach((a, i) => grown.forEach((b, j) => {
+    if (j <= i || a.box[2] + gap < b.box[0] || b.box[2] + gap < a.box[0] || a.box[3] + gap < b.box[1] || b.box[3] + gap < a.box[1]) return;
+    assert.ok(a.shape.intersect(b.shape).area() < 1e-6, `${name}: two parts are closer than ${gap} mm`);
+  }));
+}
+const polyArea2 = (pts) => pts.reduce((sum, [x, y], i) => { const [a, b] = pts[(i + 1) % pts.length]; return sum + x * b - a * y; }, 0);
+
 test('laser: parts stay on their sheet and do not touch', () => {
   for (const id of Object.keys(EXAMPLES)) for (const [sheetW, sheetH] of [[600, 400], [300, 200]]) {
     const r = buildLaser(wasm, example(id, { method: 'laser', sheetW, sheetH }));
     assert.deepEqual(r.sheet.tooBig, []);
-    const boxes = r.sheet.cuts.filter((c) => !c.inside).map((c) => { const x = c.points.map((q) => q[0]), y = c.points.map((q) => q[1]); return [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)]; });
-    assert.equal(boxes.length, r.panels.length);
-    boxes.forEach((a, i) => {
-      const n = Math.floor(a[0] / (sheetW + 20)), left = n * (sheetW + 20);
-      assert.ok(a[0] >= left && a[2] <= left + sheetW && a[1] >= 0 && a[3] <= sheetH, `${id}: part off the sheet`);
-      boxes.forEach((b, j) => assert.ok(j <= i || a[2] < b[0] || b[2] < a[0] || a[3] < b[1] || b[3] < a[1], `${id}: parts overlap on the sheet`));
-    });
+    assert.equal(r.sheet.cuts.filter((c) => !c.inside).length, r.panels.length);
+    checkSheet(r.sheet, 2, id);
     const cutArea = (r.sheet.cuts.filter((c) => !c.inside).reduce((t, c) => t + polyArea(c), 0) - r.sheet.cuts.filter((c) => c.inside).reduce((t, c) => t + polyArea(c), 0));
     const panelArea = r.panels.reduce((t, x) => t + x.contours.reduce((u, c) => u + (c.inside ? -1 : 1) * polyArea(c), 0), 0);
     assert.ok(Math.abs(cutArea - panelArea) < 0.01);
+  }
+});
+
+test('laser: copies keep their distance, a sheet can be filled, and every sheet can be saved alone', () => {
+  for (const id of Object.keys(EXAMPLES)) {
+    const p = example(id, { method: 'laser', gap: 1 }), one = buildLaser(wasm, p), n = fillSheet(wasm, p, one.panels);
+    assert.ok(n >= 3, `${id}: only ${n} boxes on a sheet`);
+    const full = buildLaser(wasm, clean({ ...p, copies: n })), more = buildLaser(wasm, clean({ ...p, copies: n + 1 }));
+    assert.equal(full.sheet.count, 1);
+    assert.equal(more.sheet.count, 2);
+    assert.equal(full.sheet.cuts.length, n * one.sheet.cuts.length);
+    checkSheet(more.sheet, 1, `${id} x ${n + 1}`);
+    const sheets = [0, 1].map((i) => oneSheet(more.sheet, i));
+    assert.equal(sheets[0].cuts.length + sheets[1].cuts.length, more.sheet.cuts.length);
+    for (const s of sheets) for (const c of s.cuts) for (const [x, y] of c.points ?? [c.circle]) assert.ok(x > 0 && x < p.sheetW && y > 0 && y < p.sheetH);
   }
 });
 

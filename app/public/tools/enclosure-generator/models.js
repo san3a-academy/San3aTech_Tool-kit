@@ -208,6 +208,45 @@ const COMPONENTS = {
     k.box(7.6, 2.5, 2.5, plastic(PLUG), 0, 0.8, -39);
     for (let i = -1; i <= 1; i++) k.box(0.64, 0.64, 8, gold(), i * 2.54, 0.8, -45);
   },
+  'ldr-module': (k) => {                          // stands behind the panel, with the light sensor on its long legs
+    k.rod(2.55, 2.4, plastic('#e0b072', 0.45), 0, 0, -1);
+    k.face(4.4, 4.4, null, (g) => { g.strokeStyle = '#a5402c'; g.lineWidth = 0.4; g.beginPath(); g.moveTo(-1.6, -1.2); for (let i = 0; i < 5; i++) g.lineTo(i % 2 ? -1.6 : 1.6, -1.2 + i * 0.6); g.stroke(); }, 0, 0, 1.43);
+    for (const x of [-1.3, 1.3]) k.rod(0.28, 10, metal('#d2d4d6'), x, 0, -11, 0.28, 8);
+    k.box(14, 1.6, 32, plastic(BLUE), 0, -1.2, -43);
+    k.box(6.4, 4.8, 6.4, plastic('#2f6fd6'), 3, 2, -29); k.box(5, 1.5, 4, plastic(PLUG), -3, 0.35, -22);
+    k.box(10.2, 2.5, 2.5, plastic(PLUG), 0, 0.8, -42);
+    for (let i = 0; i < 4; i++) k.box(0.64, 0.64, 8, gold(), (i - 1.5) * 2.54, 0.8, -50);
+  },
+  'lm35': (k) => { k.box(4.6, 3.5, 4.6, plastic('#1b1b1d', 0.5), 0, 0, -1); k.face(4, 3, null, (g) => { g.fillStyle = '#d8d8d4'; g.font = '700 1.2px Arial, sans-serif'; g.fillText('LM35', 0, 0); }, 0, 0, 3.63); legs(k, [-1.27, 0, 1.27], 10); },
+  'slide': (k, t) => {
+    k.box(8.6, 4.3, t + 3, metal('#b9bcc1'), 0, 0, -3); k.box(4, 1.8, 0.1, plastic(PLUG), 0, 0, t); k.box(1.8, 1.6, 3.6, plastic(PLUG), -1, 0, t);
+    for (let i = -1; i <= 1; i++) k.box(0.6, 0.4, 5, metal(), i * 2.54, 0, -8);
+  },
+  'hw508': (k) => {
+    k.pcb(14.6, 18, BLUE, { y: -1.5, z: -7.6, text: [['S', -2.54, -7, 1.5], ['+', 0, -7, 1.5], ['\u2212', 2.54, -7, 1.5]] });
+    k.rod(5.95, 8, plastic(PLUG, 0.45), 0, 0, -6, 5.95, 36); k.rod(1, 0.1, plastic('#5b5b60'), 0, 0, 2);
+    k.edgePins(3, -10, -10.1);
+  },
+  'tilt': (k) => {
+    k.box(14, 17.5, SPACER, plastic('#e9e2cf', 0.9), 0, 0, 0);
+    k.pcb(15, 18.5, '#17181a', { z: SPACER, text: [['KY-017', 0, -4, 1.4]] });
+    const glass = k.rod(2, 9, plastic('#cfe3ea', 0.15), 0, 0, 0); glass.rotation.x = Math.PI / 2; glass.position.set(0, 3, SPACER + 4.2);
+    k.header(3, -2.54, -7.5, SPACER + 1.6);
+  },
+  'mosfet': (k) => {
+    k.box(16, 33, SPACER, plastic('#e9e2cf', 0.9), 0, 0, 0);
+    k.pcb(17, 34, '#1b2c5e', { z: SPACER, text: [['MOSFET', 0, 2, 1.8]] });
+    for (const x of [-4, 4]) k.box(6.5, 7, 2.3, plastic(PLUG), x, -4, SPACER + 1.6);
+    k.terminal(2, -3.9, 12.6, SPACER + 1.6, 'x', '#2c7a3f', 3.8); k.terminal(2, 4.1, 12.6, SPACER + 1.6, 'x', '#2c7a3f', 3.8);
+    k.header(2, -1.27, -15, SPACER + 1.6);
+  },
+  'mini-bb': (k) => {
+    k.soft(47, 35, 8.5, 1, plastic('#f4f2ea', 0.6), 0, 0, 0);
+    k.face(47, 35, null, (g) => {
+      g.fillStyle = '#dedad0'; g.fillRect(-23.5, -1.3, 47, 2.6); g.fillStyle = '#3f3c36';
+      for (let i = 0; i < 17; i++) for (const s of [-1, 1]) for (let r = 0; r < 5; r++) g.fillRect((i - 8) * 2.54 - 0.5, s * (3.81 + r * 2.54) - 0.5, 1, 1);
+    }, 0, 0, 8.53);
+  },
   'rcwl': (k) => {
     k.pcb(35.9, 17.3, '#1b7a3f', { z: SPACER, holes: [], text: [['RCWL-0516', 4, -7, 1.6]] });
     k.box(10, 4, 1.6, plastic(PLUG), -2, 0, SPACER + 1.6);
@@ -369,6 +408,16 @@ const BOARD_MODELS = {
     const dev = new Kit();
     devkit(dev, 51.5, 28.3, 12.6, { rows: 15, first: 9.6, name: 'V1', usbW: 7.6 });
     dev.position.set(11.4, 12.65, 0);
+    k.add(dev);
+  },
+  'esp32-exp38': (k, l, w) => {
+    k.pcb(l, w, '#4a2a6b', { x: l / 2, y: w / 2, r: 2, text: [['ESP32 38P Expansion board', 6, -29, 1.9]] });
+    for (const y of [18.3, 43.7]) k.socket(19, 28.4, y, 1.6);
+    for (const [y, dir] of [[10.68, -1], [51.32, 1]]) ['#161616', '#e23b33', '#f2c418'].forEach((c, i) => k.header(19, 28.4, y + dir * i * 2.54, 1.6, { color: c }));
+    k.box(6.5, 3.5, 1.6, plastic(PLUG), 20, 6, 1.6);
+    const dev = new Kit();
+    devkit(dev, 55, 28, 12.6, { rows: 19, first: 4.6, name: 'C', usbW: 7.6 });
+    dev.position.set(23.8, 17, 0);
     k.add(dev);
   },
   'uno': (k, l, w, holes) => arduino(k, l, w, holes, false),

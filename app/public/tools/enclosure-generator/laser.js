@@ -7,7 +7,8 @@
 //   play   joint clearance = each finger is this much narrower than its slot
 //   kerf   width the laser burns away = outlines grow and holes shrink by half of it, only in the cut files
 // Polygons, pyramids and merged boxes get their panels from plates.js.
-import { layout, openings, toMesh, ventSlots } from './geometry.js';
+import { LIMITS, layout, openings, toMesh, ventSlots } from './geometry.js';
+import { nest, spin } from './nest.js';
 import { buildPlates } from './plates.js';
 import { isPlain } from './shapes.js';
 
@@ -100,59 +101,105 @@ export function buildLaser(wasm, p) {
     panels.push({ id, name, w: box.w, h: box.h, contours, holes: mine });
   }
   bin.forEach((o) => o.delete());
-  return { layout: d, parts, panels, thinnest: thin, sheet: arrange(panels, p) };
+  return { layout: d, parts, panels, thinnest: thin, sheet: arrange(wasm, panels, p) };
 }
 
+const SPACE = 20;                                            // between two sheets in one drawing
 const area = (pts) => pts.reduce((sum, [x, y], i) => { const [a, b] = pts[(i + 1) % pts.length]; return sum + x * b - a * y; }, 0) / 2;
 
-const GAP = 4, LABEL = 5;                                    // space between parts, and height of a name line
+const outerOf = (contours) => contours.filter((c) => !c.inside).map((c) => c.points);
+const wide = (text, height) => (text.length * 5.6 - 1.6) * height / 6;
 
-/** Puts the panels in rows on as few sheets as it can. */
-function arrange(panels, p) {
-  const room = p.labels ? LABEL : 0;
-  const items = panels.map((panel) => {
-    const fits = (w, h) => w + 2 * GAP <= p.sheetW && h + room + 2 * GAP <= p.sheetH;
-    const turned = !fits(panel.w, panel.h) && fits(panel.h, panel.w);
-    return { panel, turned, w: turned ? panel.h : panel.w, h: (turned ? panel.w : panel.h) + room, fits: turned || fits(panel.w, panel.h) };
-  }).sort((a, b) => b.h - a.h || b.w - a.w);
-  const sheets = [];
-  for (const it of items) {
-    let spot = null;
-    for (const s of sheets) {
-      const row = s.rows.find((r) => r.x + it.w + GAP <= p.sheetW && it.h <= r.h);
-      if (row) { spot = [s, row]; break; }
-      const y = s.rows.reduce((sum, r) => sum + r.h + GAP, GAP);
-      if (y + it.h + GAP <= p.sheetH) { const r = { x: GAP, y, h: it.h }; s.rows.push(r); spot = [s, r]; break; }
+/** Is a rectangle completely outside an outline? */
+function clearOf(polys, x0, y0, x1, y1) {
+  for (const pts of polys) {
+    let inside = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [ax, ay] = pts[j], [bx, by] = pts[i];
+      if ((ay > y0) !== (by > y0) && x0 < (bx - ax) * (y0 - ay) / (by - ay) + ax) inside = !inside;
+      let t0 = 0, t1 = 1;                                    // does this edge cross the rectangle?
+      for (const [p, d, lo, hi] of [[ax, bx - ax, x0, x1], [ay, by - ay, y0, y1]]) {
+        if (Math.abs(d) < 1e-9) { if (p <= lo || p >= hi) t1 = -1; continue; }
+        const a = (lo - p) / d, b = (hi - p) / d;
+        t0 = Math.max(t0, Math.min(a, b)); t1 = Math.min(t1, Math.max(a, b));
+      }
+      if (t0 < t1) return false;
     }
-    if (!spot) { const r = { x: GAP, y: GAP, h: it.h }; const s = { rows: [r] }; sheets.push(s); spot = [s, r]; }
-    const [s, r] = spot;
-    it.sheet = sheets.indexOf(s);
-    it.x = r.x;
-    it.y = r.y;
-    r.x += it.w + GAP;
+    if (inside) return false;
+  }
+  return true;
+}
+
+/** Where a part's name goes: in the waste between two fingers if there is room, or else above the part. */
+function nameSpot(panel, polys, sheet) {
+  for (const size of [1, 0.75]) {
+    const height = Math.min(3.5, sheet - 0.7) * size, w = wide(panel.name, height);
+    if (height < 1.6) break;
+    for (const [across, up, flat] of [[w, height, true], [height, w, false]]) {
+      const lines = (room, n) => Array.from({ length: Math.max(0, Math.floor((room - n) * 2) + 1) }, (_, i) => i / 2);
+      const xs = flat ? lines(panel.w, across) : [0.05, panel.w - across - 0.05], ys = flat ? [0.05, panel.h - up - 0.05] : lines(panel.h, up);
+      for (const y of ys) for (const x of xs) if (clearOf(polys, x - 0.4, y - 0.4, x + across + 0.4, y + up + 0.4)) return { x, y, w: across, h: up, height, flat };
+    }
+  }
+  return { x: 1, y: panel.h + 0.8, w: wide(panel.name, 3.5), h: 3.5, height: 3.5, flat: true };
+}
+
+/** Grows an outline by half the gap, straight at the corners. */
+const grow = (wasm, polys, by) => {
+  const flat = new wasm.CrossSection(polys, 'NonZero'), big = flat.offset(by, 'Miter', 2), out = big.toPolygons();
+  flat.delete(); big.delete();
+  return out;
+};
+
+let kept = { key: '' };                                      // moving a component does not change the outlines, so the packing stays
+/** Packs all panels, `copies` times, on as few sheets as it can. */
+function arrange(wasm, panels, p, copies = p.copies) {
+  const key = JSON.stringify([p.sheetW, p.sheetH, p.gap, p.labels, p.sheet, copies, panels.map((q) => [q.name, outerOf(q.contours).map((c) => c.map((x) => x.map((n) => Math.round(n * 100))))])]);
+  if (kept.key !== key) {
+    const parts = panels.map((panel) => {
+      const outer = outerOf(panel.contours), name = p.labels ? nameSpot(panel, outer, p.sheet) : null;
+      const label = name ? [[[name.x, name.y], [name.x + name.w, name.y], [name.x + name.w, name.y + name.h], [name.x, name.y + name.h]]] : [];
+      return { id: panel.id, name, area: Math.abs(outer.reduce((t, c) => t + area(c), 0)), polys: [...grow(wasm, outer, p.gap / 2), ...label.flatMap((c) => grow(wasm, [c], 0.3))] };
+    });
+    kept = { key, ...nest(parts, { W: p.sheetW, H: p.sheetH, gap: p.gap, copies }) };
   }
   // Everything in one drawing. A second sheet is drawn to the right of the first.
-  const cuts = [], labels = [];
-  let length = 0;
-  for (const it of items) {
-    const ox = it.x + it.sheet * (p.sheetW + 20), oy = it.y + room;
-    const move = ([x, y]) => (it.turned ? [ox + it.panel.h - y, oy + x] : [ox + x, oy + y]);
-    for (const c of it.panel.contours) {
+  const cuts = [], labels = [], byId = new Map(panels.map((q) => [q.id, q]));
+  let length = 0, solid = 0, right = 0, top = 0, lastTop = 0;
+  for (const { part, sheet, turn, x, y } of kept.places) {
+    const panel = byId.get(part.id), ox = x + sheet * (p.sheetW + SPACE);
+    const move = (q) => { const [a, b] = spin([q], turn)[0]; return [a + ox, b + y]; };
+    for (const c of panel.contours) {
       if (c.circle) {
         const [cx, cy, r] = c.circle;
-        cuts.push({ inside: c.inside, circle: [...move([cx, cy]), r] });
+        cuts.push({ sheet, inside: c.inside, circle: [...move([cx, cy]), r] });
         length += 2 * Math.PI * r;
       } else {
         const points = c.points.map(move);
-        cuts.push({ inside: c.inside, points });
+        cuts.push({ sheet, inside: c.inside, points });
         length += points.reduce((sum, a, i) => { const b = points[(i + 1) % points.length]; return sum + Math.hypot(a[0] - b[0], a[1] - b[1]); }, 0);
+        if (!c.inside) for (const [a, b] of points) { right = Math.max(right, a); top = Math.max(top, b); if (sheet === kept.sheets - 1) lastTop = Math.max(lastTop, b); }
       }
     }
-    if (p.labels) labels.push(...letters(it.panel.name, ox + 1, it.y + 0.5, 3.5));
+    solid += part.area;
+    if (part.name) {
+      const { x: nx, y: ny, w, height, flat } = part.name;
+      labels.push(...letters(panel.name, 0, 0, height).map((line) => ({ sheet, points: line.map(([a, b]) => move(flat ? [nx + a, ny + b] : [nx + w - b, ny + a])) })));
+    }
   }
-  const used = [0, 1].map((i) => Math.max(...items.map((it) => (i ? it.y + it.h : it.x + it.sheet * (p.sheetW + 20) + it.w))) + GAP);
-  cuts.sort((a, b) => b.inside - a.inside);                  // holes first, so parts do not move while they are cut
-  return { cuts, labels, count: sheets.length, tooBig: items.filter((i) => !i.fits).map((i) => i.panel.name), length, used, w: p.sheetW, h: p.sheetH };
+  cuts.sort((a, b) => a.sheet - b.sheet || b.inside - a.inside);     // holes first, so parts do not move while they are cut
+  const count = kept.sheets, last = right - (count - 1) * (p.sheetW + SPACE);
+  const share = solid / ((count - 1) * p.sheetW * p.sheetH + last * lastTop) || 0;
+  return { cuts, labels, count, tooBig: kept.tooBig.map((q) => byId.get(q.id).name), length, used: [right, top], last: [last, lastTop], share, tooMany: kept.tooMany, w: p.sheetW, h: p.sheetH };
+}
+
+/** How many boxes fit on one sheet. 0 when one box already needs more. */
+export function fillSheet(wasm, p, panels) {
+  const parts = panels.map((q) => ({ polys: grow(wasm, outerOf(q.contours), p.gap / 2), area: Math.abs(outerOf(q.contours).reduce((t, c) => t + area(c), 0)) }));
+  const fits = (n) => arrange(wasm, panels, p, n).count === 1;
+  let low = 0, high = Math.min(LIMITS.copies[1], Math.floor(p.sheetW * p.sheetH / parts.reduce((t, q) => t + q.area, 0)));
+  while (low < high) { const n = Math.ceil((low + high) / 2); if (fits(n)) low = n; else high = n - 1; }
+  return low;
 }
 
 // Single-line letters on a 4 x 6 grid, because fonts do not survive the trip to laser software.
@@ -174,19 +221,26 @@ function letters(text, x, y, height) {
 
 const f = (n) => String(+n.toFixed(3));
 
-/** SVG in real millimetres; the preview shows only the used corner of the sheet. Blue = holes (cut first), red = outlines (cut last), black = names. */
+/** One sheet of the drawing, moved to the corner. */
+export function oneSheet(sheet, n) {
+  const dx = -n * (sheet.w + SPACE), mine = (list) => list.filter((c) => c.sheet === n).map((c) => (c.circle ? { ...c, circle: [c.circle[0] + dx, c.circle[1], c.circle[2]] } : { ...c, points: c.points.map(([x, y]) => [x + dx, y]) }));
+  return { ...sheet, count: 1, cuts: mine(sheet.cuts), labels: mine(sheet.labels) };
+}
+
+/** SVG in real millimetres; the preview shows only the used corner of a nearly empty sheet. Blue = holes (cut first), red = outlines (cut last), black = names. */
 export function toSVG(sheet, preview = false) {
-  const W = sheet.count * (sheet.w + 20) - 20, H = sheet.h;
+  const W = sheet.count * (sheet.w + SPACE) - SPACE, H = sheet.h;
+  const whole = sheet.count > 1 || sheet.used[0] * sheet.used[1] > 0.4 * W * H;
   const path = (pts, close) => `M${pts.map(([x, y]) => `${f(x)},${f(H - y)}`).join('L')}${close ? 'Z' : ''}`;
   const draw = (inside) => sheet.cuts.filter((c) => c.inside === inside).map((c) => (c.circle
     ? `<circle cx="${f(c.circle[0])}" cy="${f(H - c.circle[1])}" r="${f(c.circle[2])}"/>` : `<path d="${path(c.points, true)}"/>`)).join('');
   const width = preview ? 'vector-effect="non-scaling-stroke"' : '';
   const style = preview ? '<style>path,circle{vector-effect:non-scaling-stroke;stroke-width:1.3px}</style>' : '';
-  const boards = preview ? Array.from({ length: sheet.count }, (_, i) => `<rect x="${i * (sheet.w + 20)}" y="0" width="${sheet.w}" height="${H}" fill="#fff" stroke="#8C7A80" ${width}/>`).join('') : '';
-  return `<svg xmlns="http://www.w3.org/2000/svg" ${preview ? '' : `width="${W}mm" height="${H}mm" `}viewBox="${preview ? `-2 ${f(H - sheet.used[1] - 2)} ${f(sheet.used[0] + 4)} ${f(sheet.used[1] + 4)}` : `0 0 ${W} ${H}`}">${style}${boards}`
+  const boards = preview ? Array.from({ length: sheet.count }, (_, i) => `<rect x="${i * (sheet.w + SPACE)}" y="0" width="${sheet.w}" height="${H}" fill="#fff" stroke="#8C7A80" ${width}/>`).join('') : '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" ${preview ? '' : `width="${W}mm" height="${H}mm" `}viewBox="${preview && !whole ? `-2 ${f(H - sheet.used[1] - 2)} ${f(sheet.used[0] + 4)} ${f(sheet.used[1] + 4)}` : preview ? `-2 -2 ${W + 4} ${H + 4}` : `0 0 ${W} ${H}`}">${style}${boards}`
     + `<g id="CUT_INSIDE" fill="none" stroke="#0000ff" stroke-width="0.1">${draw(true)}</g>`
     + `<g id="CUT_OUTSIDE" fill="none" stroke="#ff0000" stroke-width="0.1">${draw(false)}</g>`
-    + `<g id="NAMES" fill="none" stroke="#000000" stroke-width="0.1">${sheet.labels.map((l) => `<path d="${path(l)}"/>`).join('')}</g></svg>`;
+    + `<g id="NAMES" fill="none" stroke="#000000" stroke-width="0.1">${sheet.labels.map((l) => `<path d="${path(l.points)}"/>`).join('')}</g></svg>`;
 }
 
 /** DXF in the old R12 format, which every laser program opens. Units are millimetres. */
@@ -204,7 +258,7 @@ export function toDXF(sheet) {
     for (const [x, y] of pts) w(0, 'VERTEX', 8, layer, 10, f(x), 20, f(y), 30, 0);
     w(0, 'SEQEND', 8, layer);
   };
-  for (const l of sheet.labels) line(l, 'NAMES', false);
+  for (const l of sheet.labels) line(l.points, 'NAMES', false);
   for (const c of sheet.cuts) {
     const layer = c.inside ? 'CUT_INSIDE' : 'CUT_OUTSIDE';
     if (c.circle) w(0, 'CIRCLE', 8, layer, 10, f(c.circle[0]), 20, f(c.circle[1]), 30, 0, 40, f(c.circle[2]));
@@ -218,7 +272,8 @@ export function toDXF(sheet) {
 export function checkLaser(p, result) {
   const out = [];
   if (result.sheet.tooBig.length) out.push({ level: 'bad', text: `Too big for a ${p.sheetW} x ${p.sheetH} mm sheet: ${result.sheet.tooBig.join(', ').toLowerCase()}.` });
-  else if (result.sheet.count > 1) out.push({ level: 'warn', text: `This needs ${result.sheet.count} sheets. They are side by side in the file.` });
+  else if (result.sheet.tooMany) out.push({ level: 'bad', text: 'Too many sheets. Make fewer boxes or use a larger sheet.' });
+  else if (result.sheet.count > 1) out.push({ level: 'warn', text: `This needs ${result.sheet.count} sheets. They are side by side in the DXF, and the ZIP has one file for each sheet.` });
   if (result.thinnest < p.sheet) out.push({ level: 'warn', text: 'Some fingers are thinner than the material and may break. Make the box taller or use thinner material.' });
   return out;
 }

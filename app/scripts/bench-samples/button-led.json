@@ -1,0 +1,108 @@
+{
+  "version": 1,
+  "board": {
+    "type": "esp32-devkit-v1-30",
+    "rgbLedPin": 48,
+    "x": -38,
+    "y": 0,
+    "rotation": 0,
+    "expansion": null
+  },
+  "breadboard": {
+    "type": "GS-830",
+    "x": 0,
+    "y": 0,
+    "railsSplit": false
+  },
+  "parts": [
+    {
+      "id": "resistor1",
+      "type": "resistor",
+      "x": 90.17,
+      "y": 35.56,
+      "rotation": 0,
+      "props": {
+        "ohms": 220
+      }
+    },
+    {
+      "id": "led1",
+      "type": "led-5mm",
+      "x": 100.33,
+      "y": 30.48,
+      "rotation": 0,
+      "props": {
+        "color": "red"
+      }
+    },
+    {
+      "id": "pushbutton1",
+      "type": "pushbutton",
+      "x": 115.57,
+      "y": 22.86,
+      "rotation": 0,
+      "props": {}
+    }
+  ],
+  "wires": [
+    {
+      "id": "w1",
+      "from": {
+        "item": "board",
+        "pin": "R-11"
+      },
+      "to": {
+        "item": "bb",
+        "pin": "j35"
+      },
+      "color": "#3b82f6",
+      "points": [],
+      "kind": "MF"
+    },
+    {
+      "id": "w2",
+      "from": {
+        "item": "bb",
+        "pin": "g40"
+      },
+      "to": {
+        "item": "board",
+        "pin": "L-14"
+      },
+      "color": "#1b1b1b",
+      "points": [],
+      "kind": "MF"
+    },
+    {
+      "id": "w3",
+      "from": {
+        "item": "board",
+        "pin": "L-13"
+      },
+      "to": {
+        "item": "bb",
+        "pin": "j45"
+      },
+      "color": "#eab308",
+      "points": [],
+      "kind": "MF"
+    },
+    {
+      "id": "w4",
+      "from": {
+        "item": "bb",
+        "pin": "d45"
+      },
+      "to": {
+        "item": "board",
+        "pin": "L-14"
+      },
+      "color": "#1b1b1b",
+      "points": [],
+      "kind": "MF"
+    }
+  ],
+  "pinLayout": 2,
+  "boardLayout": 2,
+  "breadboard2": null
+}

@@ -143,7 +143,7 @@ export function buildPlates(wasm, p, { fingers, arrange, area }) {
     panels.push({ id: f.id, name: f.label, w, h, contours, holes: mine, outline: whole.toPolygons(), matrix });
   }
   bin.forEach((o) => o.delete());
-  return { layout: d, parts, panels, thinnest: thin, sheet: arrange(panels, p) };
+  return { layout: d, parts, panels, thinnest: thin, sheet: arrange(wasm, panels, p) };
 }
 
 const f3 = (n) => String(+n.toFixed(3));

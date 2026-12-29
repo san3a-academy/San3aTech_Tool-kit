@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "build:pcb": "node scripts/build-pcb-kit.mjs",
     "lint": "eslint .",
-    "test:enclosure": "node --test scripts/test-enclosure.mjs scripts/test-enclosure-shapes.mjs",
+    "build:bench-reader": "node scripts/build-bench-reader.mjs",
+    "test:enclosure": "node --test scripts/test-enclosure.mjs scripts/test-enclosure-shapes.mjs scripts/test-enclosure-bench.mjs",
     "preview": "vite preview",
     "worker:dev": "npm run build && wrangler dev"
   },

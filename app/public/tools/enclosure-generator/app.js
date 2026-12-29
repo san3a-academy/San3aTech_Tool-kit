@@ -3,50 +3,74 @@ import Module from './vendor/manifold.js';
 import { BOARDS, EXAMPLES, PARTS, SCREWS } from './boards.js';
 import { LIMITS, NO_ROOM, boardSettings, build, check, clean, example, faceList, faceName, layout, makeRoom, openings, place, reshape, suggest } from './geometry.js';
 import { ADD_LIMITS, MAX_ADD, isPlain } from './shapes.js';
-import { buildLaser, checkLaser, toDXF, toSVG } from './laser.js';
+import { buildLaser, checkLaser, fillSheet, oneSheet, toDXF, toSVG } from './laser.js';
+import { BENCH_PARTS, fromBench, placeBench, readBench, waiting } from './bench.js';
+import { bom, fasteners, toCSV } from './bom.js';
+import { joints, partLabel, routes } from './wiring.js';
 import { toSCAD } from './scad.js';
 import { to3MF, toSTL, zip } from './export.js';
 import { Viewer } from './viewer.js';
 
 const $ = (id) => document.getElementById(id);
-const KEEP = 'san3a-enclosure';
+const KEEP = 'san3a-enclosure', KEEP_PAST = 'san3a-enclosure-past', MAX_PAST = 100;
 const PLA = 1.24 / 1000;                       // grams per mm3
 const SELECTS = ['method', 'mount', 'screw', 'close', 'fix', 'vents'];
 
+const past = [];                               // earlier designs, for Undo
 let p = load();
 let wasm, viewer, result, dragFrom, selected = -1, view = 'open';
-const past = [];
 
 function setView(next) {
   view = next;
   document.querySelectorAll('[data-view]').forEach((x) => x.setAttribute('aria-pressed', x.dataset.view === view));
-  const sheet = view === 'sheet';
-  $('sheetView').hidden = !sheet;
-  $('fitView').hidden = sheet;
-  $('tip').textContent = sheet ? 'The used corner of your sheet. Blue lines are holes and are cut first. Red lines are outlines and are cut last. Black is the part names, on the waste.'
-    : 'Drag to turn, scroll or pinch to zoom. Drag a component to move it.';
+  const flat = ['sheet', 'wires', 'bom'].includes(view);
+  $('sheetView').hidden = view !== 'sheet';
+  $('listView').hidden = view !== 'wires' && view !== 'bom';
+  $('fitView').hidden = flat;
+  $('tip').textContent = { sheet: 'Blue lines are holes and are cut first. Red lines are outlines and are cut last. Black is the part names, on the waste.',
+    wires: 'Every wire of the Bench project. The length is an estimate, with 4 cm extra so that the box can open.',
+    bom: 'Everything this project needs. Save it as CSV to add prices in Google Sheets or Excel.' }[view] ?? 'Drag to turn, scroll or pinch to zoom. Drag a component to move it.';
+  drawList();
   if (viewer) {
-    viewer.renderer.domElement.hidden = sheet;
-    if (!sheet) { viewer.view = view; viewer.framed = false; viewer.show(); }
+    viewer.renderer.domElement.hidden = flat;
+    if (!flat) { viewer.view = view; viewer.framed = false; viewer.show(); }
   }
 }
 
 // ---------- Saving and loading the design ----------
+// Everything stays in this browser: the design and the steps that Undo can take back. Nothing is sent anywhere.
+function parse(text) { try { return JSON.parse(text); } catch { return null; } }
+function stored(key) { try { return parse(localStorage.getItem(key)); } catch { return null; } }
 function load() {
-  const read = (text) => { try { return JSON.parse(text); } catch { return null; } };
-  const hash = location.hash.slice(1);
+  const kept = stored(KEEP), steps = stored(KEEP_PAST), hash = location.hash;
+  if (Array.isArray(steps)) past.push(...steps.filter((x) => typeof x === 'string').slice(-MAX_PAST));
   let linked = null;
-  if (hash.startsWith('d=')) { try { linked = read(decodeURIComponent(hash.slice(2))); } catch { /* broken link */ } }
-  let kept = null;
-  try { kept = read(localStorage.getItem(KEEP)); } catch { /* storage is off */ }
+  if (hash.startsWith('#d=')) { try { linked = parse(decodeURIComponent(hash.slice(3))); } catch { /* broken link */ } }
+  if (linked) {
+    // The link has done its job. If it stayed in the address, a refresh would throw away later changes.
+    history.replaceState(null, '', location.pathname + location.search);
+    if (kept) past.push(JSON.stringify(clean(kept)));
+  }
   return linked || kept ? clean(linked || kept) : example('smart-home');
 }
-function keep() { try { localStorage.setItem(KEEP, JSON.stringify(p)); } catch { /* storage is off */ } }
+let saving = 0;
+function keep() {
+  try { localStorage.setItem(KEEP, JSON.stringify(p)); } catch { /* storage is off or full */ }
+  saving ||= setTimeout(keepPast, 400);
+}
+function keepPast() {
+  clearTimeout(saving);
+  saving = 0;
+  for (let steps = past.slice(-MAX_PAST); ; steps = steps.slice(Math.ceil(steps.length / 2))) {
+    try { localStorage.setItem(KEEP_PAST, JSON.stringify(steps)); return; } catch { if (steps.length < 2) return; }   // no room: keep the newest half
+  }
+}
+addEventListener('pagehide', () => { if (saving) keepPast(); });
 
 /** Every change goes through here, so Undo works for all of them. */
 function change(next) {
   past.push(JSON.stringify(p));
-  if (past.length > 100) past.shift();
+  if (past.length > MAX_PAST) past.shift();
   p = clean({ ...p, ...next });
   refresh();
 }
@@ -186,7 +210,7 @@ $('example').addEventListener('change', (e) => {
   if (!id) return;
   selected = -1;
   if (viewer) viewer.framed = false;
-  change(id === 'blank' ? { ...NO_ROOM, cuts: [], name: 'enclosure' } : example(id, p));
+  change(id === 'blank' ? { ...NO_ROOM, cuts: [], circuit: null, name: 'enclosure' } : example(id, p));
   say('New design ready. Undo brings the old one back.');
 });
 $('labels').addEventListener('change', (e) => change({ labels: e.target.checked }));
@@ -304,16 +328,93 @@ function drawForm() {
   fill($('newFace'), faceOptions());
   if (faceList(p).some((f) => f.id === keepFace)) $('newFace').value = keepFace;
   drawShape();
-  if (view === (laser ? 'print' : 'sheet')) setView('open');
+  if (view === (laser ? 'print' : 'sheet') || (view === 'wires' && !p.circuit)) setView('open');
   $('portNote').textContent = board.ports.length
     ? `Already open for this board: ${board.ports.map((q) => q.label).join(', ')}. Pick a component and a side. The page finds a free place and makes room for it.`
     : 'Pick a component and a side. The page finds a free place and makes room for it.';
   $('undo').disabled = !past.length;
+  drawBench();
   drawCuts();
 }
 
+// ---------- Bench project ----------
+const make = (tag, props = {}, ...kids) => { const el = Object.assign(document.createElement(tag), props); el.append(...kids); return el; };
+async function openBench(source) {
+  $('benchError').textContent = '';
+  try {
+    const circuit = await readBench(source);
+    if (viewer) viewer.framed = false;
+    selected = -1;
+    change(fromBench(p, circuit));
+    $('benchLink').value = '';
+    say(`${circuit.name || 'Bench project'} opened: ${circuit.parts.length} parts, ${circuit.links.length} wires. Undo brings the old design back.`);
+  } catch (err) { $('benchError').textContent = err instanceof SyntaxError || err instanceof TypeError ? 'This file cannot be read as a Bench project.' : err.message; }
+}
+$('benchFile').addEventListener('change', (e) => { const file = e.target.files[0]; e.target.value = ''; if (file) openBench(file); });
+$('benchOpen').addEventListener('click', () => { const link = $('benchLink').value.trim(); if (link) openBench(link); });
+$('benchLink').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('benchOpen').click(); } });
+$('benchPlace').addEventListener('click', () => change(placeBench(p)));
+$('benchRemove').addEventListener('click', () => { change({ circuit: null }); say('Bench project removed. The components stay in the box.'); });
+$('showWires').addEventListener('change', (e) => { if (viewer) { viewer.showWires = e.target.checked; viewer.show(); } });
+
+function drawBench() {
+  const { circuit } = p;
+  $('bench').hidden = !circuit;
+  document.querySelectorAll('.only-bench').forEach((el) => { el.hidden = !circuit; });
+  if (!circuit) return;
+  const left = waiting(p), notes = new Set(circuit.parts.filter((q) => p.cuts.some((c) => c.ref === q.id)).map((q) => BENCH_PARTS[q.type]?.note).filter(Boolean));
+  if (circuit.board !== p.board) notes.add(`The wires belong to the ${BOARDS[circuit.board].name}. Choose that board again to see them.`);
+  if (circuit.breadboard && circuit.links.length) notes.add('The breadboard is left out: wires go straight from each part to the board.');
+  $('benchName').textContent = circuit.name || 'Bench project';
+  $('benchNote').textContent = [...notes].join(' ');
+  $('benchPlace').hidden = left.length < 2;
+  $('benchParts').replaceChildren(...circuit.parts.map((q) => {
+    const i = p.cuts.findIndex((c) => c.ref === q.id), plan = BENCH_PARTS[q.type], li = make('li', {}, make('span', { textContent: partLabel(q) }));
+    if (!plan?.part) li.append(make('small', { textContent: plan ? 'on the wires' : 'no model yet' }));
+    else if (i < 0) li.append(make('button', { type: 'button', className: 'btn small', textContent: 'Place', disabled: p.cuts.length >= 30, onclick: () => { selected = p.cuts.length; change(placeBench(p, [q])); } }));
+    else li.append(make('button', { type: 'button', className: 'link', textContent: plan.outside ? `cable: ${faceName(p, p.cuts[i].face).toLowerCase()}` : faceName(p, p.cuts[i].face).toLowerCase(), onclick: () => { select(i); $('cuts').children[i]?.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }));
+    return li;
+  }));
+}
+
+/** The wiring list and the parts list, shown in place of the 3D view. */
+function drawList() {
+  if (!result || $('listView').hidden) return;
+  const table = (heads, rows) => make('table', {}, make('thead', {}, make('tr', {}, ...heads.map((h) => make('th', { textContent: h })))), make('tbody', {}, ...rows));
+  if (view === 'wires' && p.circuit) {
+    const parts = new Map(p.circuit.parts.map((q) => [q.id, partLabel(q)]));
+    const name = (e) => (e.part === 'board' ? `Board ${e.label}` : `${parts.get(e.part)} ${e.label}`);
+    const order = new Map(p.circuit.parts.map((q, i) => [q.id, i]));
+    const rows = routes(p, result.layout).wires.sort((a, b) => order.get(a.link.a.part) - order.get(b.link.a.part)).map(({ link, buy }) => {
+      const chip = make('i', { className: 'chip' });
+      chip.style.background = link.color;
+      return make('tr', {}, make('td', {}, chip, name(link.a)), make('td', { textContent: name(link.b) }), make('td', { textContent: buy ? `${buy} cm` : 'not placed' }));
+    });
+    const shared = joints(p.circuit);
+    $('listView').replaceChildren(table(['From', 'To', 'Wire'], rows), ...(shared.length ? [make('p', { className: 'note', textContent: `More than one wire goes to ${shared.map((j) => j.label).join(', ')}, and the board has too few of these pins. Join them with a connector, a solder joint or a mini breadboard.` })] : []));
+  } else {
+    let group = '';
+    $('listView').replaceChildren(table(['Item', 'Details', p.copies > 1 && p.method === 'laser' ? `For ${p.copies} boxes` : 'Quantity'], bom(p, result).flatMap((r) => {
+      const row = make('tr', {}, r.shop ? make('td', {}, `${r.item} `, make('a', { href: r.shop, target: '_blank', rel: 'noopener noreferrer', textContent: 'Shop' })) : make('td', { textContent: r.item }), make('td', { textContent: r.detail }), make('td', { textContent: r.all ? r.qty : r.qty * boxes() }));
+      if (r.group === group) return [row];
+      group = r.group;
+      return [make('tr', { className: 'group' }, make('th', { textContent: group, colSpan: 3 })), row];
+    })));
+  }
+}
+const boxes = () => (p.method === 'laser' ? p.copies : 1);
+
+$('fillSheet').addEventListener('click', () => {
+  if (!result?.panels) return;
+  const n = fillSheet(wasm, p, result.panels);
+  if (!n) return say('One box needs more than one sheet of this size.');
+  change({ copies: n });
+  setView('sheet');
+  say(`${n} ${n === 1 ? 'box fits' : 'boxes fit'} on one sheet.`);
+});
+
 // ---------- Building ----------
-const DOWNLOADS = ['dlAll', 'dlDxf', 'dlSvg', 'dlScad', 'dl3mf', 'dlBase', 'dlLid', 'dlRoof'];
+const DOWNLOADS = ['dlCsv', 'dlAll', 'dlDxf', 'dlSvg', 'dlScad', 'dl3mf', 'dlBase', 'dlLid', 'dlRoof'];
 function rebuild(dragging = false) {
   if (!wasm) return;
   const laser = p.method === 'laser';
@@ -342,37 +443,21 @@ function rebuild(dragging = false) {
   const d = result.layout, holes = openings(p, d);
   viewer.selected = selected;
   viewer.show({ p, result, holes });
+  drawList();
   // The SVG is made from numbers only, so it is safe to use as markup.
   $('sheetView').innerHTML = laser ? toSVG(result.sheet, true) : '';
   if (!dragging) drawFacts();
 }
 
 const mm = (n) => Math.round(n * 10) / 10;
-function shopping() {
-  const d = result.layout, list = [];
-  if (d.laser) {
-    if (d.mount === 'posts' && d.holes.length) {
-      const long = Math.ceil((p.sheet + p.under + p.t + 3) / 2) * 2;
-      list.push(`${d.holes.length} x ${p.screw} x ${long} mm screws with nuts`);
-      if (p.under > 0) list.push(`${d.holes.length} spacers, ${mm(p.under)} mm`);
-    }
-    if (d.mount === 'ties') list.push('2 zip ties');
-  } else {
-    if (d.corners.length) list.push(`${d.corners.length} x M3 x ${Math.ceil((p.lid + 8) / 2) * 2} mm screws${p.fix === 'insert' ? `, ${d.corners.length} M3 inserts` : ''}`);
-    if (d.holes.length) list.push(`${d.holes.length} x ${p.screw} x ${p.under >= 6 ? 6 : 5} mm screws for the board`);
-  }
-  const small = {};                                   // screws that hold the components
-  p.cuts.forEach((c) => { const n = openings({ ...p, cuts: [c] }, d).filter((o) => o.screw).length; if (n) small[c.screw] = (small[c.screw] || 0) + n; });
-  for (const [size, n] of Object.entries(small)) list.push(`${n} x ${size} screws with nuts for the components`);
-  return list;
-}
+const shopping = () => fasteners(p, result.layout).map((x) => `${x.qty} x ${x.item}`);
 
 function drawFacts() {
   const d = result.layout;
   const facts = [
     ['Outside', `${mm(d.size.x)} x ${mm(d.size.y)} x ${mm(d.size.z)} mm`],
     ['Inside', `${mm(d.X)} x ${mm(d.Y)} x ${mm(d.H - d.floor)} mm`],
-    d.laser ? ['Cutting', `${(result.sheet.length / 1000).toFixed(1)} m, uses ${result.sheet.count > 1 ? `${result.sheet.count} sheets` : `${Math.ceil(result.sheet.used[0])} x ${Math.ceil(result.sheet.used[1])} mm of the sheet`}`]
+    d.laser ? ['Cutting', `${p.copies > 1 ? `${p.copies} boxes, ` : ''}${(result.sheet.length / 1000).toFixed(1)} m, uses ${result.sheet.count > 1 ? `${result.sheet.count} sheets, the last one ` : ''}${result.sheet.last.map(Math.ceil).join(' x ')} mm${result.sheet.count > 1 ? '' : ' of the sheet'} (${Math.round(result.sheet.share * 100)}% becomes parts)`]
       : ['Plastic', `up to ${Math.round(result.parts.reduce((t, x) => t + x.mesh.volume, 0) * PLA)} g PLA`]
   ];
   if (shopping().length) facts.push(['You need', shopping().join(', ')]);
@@ -462,9 +547,15 @@ const text = (t, type) => new Blob([t], { type });
 $('dlDxf').addEventListener('click', () => save(text(toDXF(result.sheet), 'image/vnd.dxf'), '.dxf'));
 $('dlSvg').addEventListener('click', () => save(text(toSVG(result.sheet), 'image/svg+xml'), '.svg'));
 $('dlScad').addEventListener('click', () => save(text(toSCAD(p, result), 'text/plain'), '.scad'));
+$('dlCsv').addEventListener('click', () => save(text(toCSV(bom(p, result), boxes()), 'text/csv'), '-parts.csv'));
 $('dlAll').addEventListener('click', () => {
-  const n = fileName();
-  save(zip({ [`${n}.dxf`]: toDXF(result.sheet), [`${n}.svg`]: toSVG(result.sheet), [`${n}.scad`]: toSCAD(p, result), 'design.json': JSON.stringify(p, null, 2), 'READ-ME.txt': guide() }), '.zip');
+  const n = fileName(), { sheet } = result, files = {};
+  for (let i = 0; i < sheet.count; i++) {
+    const one = sheet.count > 1 ? oneSheet(sheet, i) : sheet, end = sheet.count > 1 ? `-sheet-${i + 1}` : '';
+    files[`${n}${end}.dxf`] = toDXF(one);
+    files[`${n}${end}.svg`] = toSVG(one);
+  }
+  save(zip({ ...files, [`${n}.scad`]: toSCAD(p, result), [`${n}-parts.csv`]: toCSV(bom(p, result), boxes()), 'design.json': JSON.stringify(p, null, 2), 'READ-ME.txt': guide() }), '.zip');
 });
 const partMesh = (id, key = 'mesh') => result.parts.find((x) => x.id === id)[key];
 $('dl3mf').addEventListener('click', () => save(to3MF(result.parts.map((x) => ({ name: x.name, mesh: x.print ?? x.mesh }))), '.3mf'));
@@ -476,12 +567,14 @@ $('dlRoof').addEventListener('click', () => save(toSTL(partMesh('roof', 'print')
 function guide() {
   const d = result.layout;
   const cuts = p.cuts.map((c) => `- ${PARTS[c.part].name}: ${faceName(p, c.face).toLowerCase()}`);
+  const parts = new Map(p.circuit?.parts.map((q) => [q.id, partLabel(q)])), pin = (e) => (e.part === 'board' ? `board ${e.label}` : `${parts.get(e.part)} ${e.label}`);
+  const wires = p.circuit ? ['WIRES', ...routes(p, d).wires.map(({ link, buy }) => `- ${pin(link.a)} to ${pin(link.b)}${buy ? `, ${buy} cm` : ''}`), ''] : [];
   return [
     `${p.name}`, 'Made with the San3a Academy Enclosure Generator', '',
     `Outside size: ${mm(d.size.x)} x ${mm(d.size.y)} x ${mm(d.size.z)} mm`,
-    `Material: ${mm(p.sheet)} mm sheet, ${p.sheetW} x ${p.sheetH} mm, ${result.sheet.count} sheet(s)`,
+    `Material: ${mm(p.sheet)} mm sheet, ${p.sheetW} x ${p.sheetH} mm, ${result.sheet.count} sheet(s), ${p.copies} box(es)`,
     `Joint clearance ${p.play} mm. Kerf ${p.kerf} mm is already in the DXF and SVG, so turn kerf correction off in your laser program.`, '',
-    'YOU NEED', `- ${BOARDS[p.board].name}`, ...cuts, ...shopping().map((x) => `- ${x}`), '',
+    'YOU NEED', `- ${BOARDS[p.board].name}`, ...cuts, ...shopping().map((x) => `- ${x}`), '- The full list for all boxes is in the CSV file', '', ...wires,
     'CUTTING', '1. Cut a small test joint on scrap first. Change the clearance on the page if it is too tight or too loose.',
     '2. Cut CUT_INSIDE (blue), then CUT_OUTSIDE (red). NAMES (black) is on the waste: engrave it or skip it.', '',
     'PUTTING IT TOGETHER', '1. Fix the board to the floor panel.', '2. Fix each component to its panel.',
@@ -490,7 +583,17 @@ function guide() {
     '5. Press the lid on. Do not glue the lid.', ...(d.roofH ? ['6. Glue the roof panels to each other and then to the lid. The tip stays open.'] : []), '', 'Open design.json on the page to change the design again.', ''
   ].join('\r\n');
 }
-addEventListener('hashchange', () => { if (location.hash.startsWith('#d=')) { past.push(JSON.stringify(p)); p = load(); refresh(); } });
+addEventListener('hashchange', () => {
+  if (location.hash.startsWith('#d=')) { keep(); keepPast(); past.length = 0; p = load(); selected = -1; refresh(); }
+  openShared();
+});
+/** The Bench can open this page with #share=..., the same code as in its share links. */
+function openShared() {
+  if (!location.hash.startsWith('#share=')) return;
+  const link = location.hash;
+  history.replaceState(null, '', location.pathname + location.search);
+  openBench(link);
+}
 
 // ---------- Dragging an opening in the preview ----------
 let frame = 0;
@@ -508,15 +611,19 @@ function onDrag(i, du, dv, done) {
 }
 
 // ---------- Start ----------
+const engine = Module();                       // loads while the page is drawn
+engine.catch(() => {});
 drawForm();
 drawAdvice();
 try {
   viewer = new Viewer($('view'), { onDrag, onPick: (i) => select(i) });
-  wasm = await Module();
+  wasm = await engine;
   wasm.setup();
   $('loading').remove();
   setView(view);
   rebuild();
+  document.body.classList.add('ready');
+  openShared();
 } catch (err) {
   console.error(err);
   $('loading').textContent = 'The 3D engine could not start. Use a recent Chrome, Edge, Firefox or Safari with WebGL turned on.';

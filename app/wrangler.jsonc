@@ -19,7 +19,9 @@
     "directory": "./dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": true
+    // Only these addresses start the Worker. Every other file is served straight from
+    // Cloudflare's static hosting, which is free and does not count towards the daily limit.
+    "run_worker_first": ["/api/*", "/onboarding*", "/employability/onboarding*"]
   },
   "durable_objects": {
     "bindings": [

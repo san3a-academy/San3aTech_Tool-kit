@@ -10,6 +10,21 @@
   <style>@media (prefers-reduced-motion: no-preference) { @view-transition { navigation: auto; } }</style>
   <link rel="stylesheet" href="style.css">
   <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+  <!-- Ask for these files at once. Without this the browser finds them one after the other. -->
+  <link rel="modulepreload" href="app.js">
+  <link rel="modulepreload" href="geometry.js">
+  <link rel="modulepreload" href="laser.js">
+  <link rel="modulepreload" href="nest.js">
+  <link rel="modulepreload" href="plates.js">
+  <link rel="modulepreload" href="viewer.js">
+  <link rel="modulepreload" href="models.js">
+  <link rel="modulepreload" href="vendor/manifold.js">
+  <link rel="modulepreload" href="vendor/three.module.min.js">
+  <link rel="modulepreload" href="vendor/three.core.min.js">
+  <link rel="modulepreload" href="vendor/OrbitControls.js">
+  <link rel="preload" href="fonts/source-sans-3-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/montserrat-latin-800.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="vendor/manifold.wasm" as="fetch" type="application/wasm" crossorigin>
 </head>
 <body>
   <header class="topbar">
@@ -26,11 +41,14 @@
           <button type="button" data-view="open" aria-pressed="true">Exploded</button>
           <button type="button" data-view="sheet" class="only-laser">Cut sheet</button>
           <button type="button" data-view="print" class="only-print">Print layout</button>
+          <button type="button" data-view="wires" class="only-bench" hidden>Wiring</button>
+          <button type="button" data-view="bom">Parts list</button>
         </div>
         <label class="check"><input type="checkbox" id="showBoard" checked> Show parts</label>
+        <label class="check only-bench" hidden><input type="checkbox" id="showWires" checked> Show wires</label>
         <button type="button" class="btn small" id="fitView">Reset view</button>
       </div>
-      <div id="view"><p id="loading">Loading the 3D engine…</p><div id="sheetView" hidden></div></div>
+      <div id="view"><p id="loading">Loading the 3D engine…</p><div id="sheetView" hidden></div><div id="listView" tabindex="0" hidden></div></div>
       <p class="tip" id="tip"></p>
       <div class="result">
         <dl id="facts"></dl>
@@ -41,6 +59,7 @@
           <button type="button" class="btn only-laser" id="dlDxf" disabled>DXF</button>
           <button type="button" class="btn only-laser" id="dlSvg" disabled>SVG</button>
           <button type="button" class="btn only-laser" id="dlScad" disabled>OpenSCAD</button>
+          <button type="button" class="btn" id="dlCsv" disabled>Parts list (CSV)</button>
           <button type="button" class="btn primary only-print" id="dl3mf" disabled>Download all parts (3MF)</button>
           <button type="button" class="btn only-print" id="dlBase" disabled>Box (STL)</button>
           <button type="button" class="btn only-print" id="dlLid" disabled>Lid (STL)</button>
@@ -63,6 +82,21 @@
           <label>Start from <select id="example"></select></label>
           <label>Make it with <select id="method"><option value="laser">Laser cutter</option><option value="print">3D printer</option></select></label>
           <label class="wide">Project name <input type="text" id="name" maxlength="40"></label>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>From San3a Bench</legend>
+        <p class="note first">Open a circuit you built in the Bench. Its board, components and wires come with it.</p>
+        <div class="bench-open">
+          <label class="btn file">Open Bench file<input type="file" id="benchFile" accept=".zip,.json,application/zip,application/json"></label>
+          <label class="bench-link">or paste a Bench share link <span><input type="text" id="benchLink" inputmode="url"><button type="button" class="btn" id="benchOpen">Open</button></span></label>
+        </div>
+        <p class="error" id="benchError" role="alert"></p>
+        <div id="bench" hidden>
+          <header><strong id="benchName"></strong><button type="button" class="btn small" id="benchPlace">Place all</button><button type="button" class="btn small" id="benchRemove">Remove</button></header>
+          <ul id="benchParts"></ul>
+          <p class="note" id="benchNote"></p>
         </div>
       </fieldset>
 
@@ -144,6 +178,9 @@
             <label class="check"><input type="checkbox" id="labels"> Part names on sheet</label>
             <label data-num="sheetW"><span>Sheet width</span></label>
             <label data-num="sheetH"><span>Sheet height</span></label>
+            <label data-num="gap" data-step="0.5"><span>Space between parts</span></label>
+            <label data-num="copies" data-unit=""><span>How many boxes</span></label>
+            <button type="button" class="btn wide" id="fillSheet">Fill one sheet with boxes</button>
           </div>
           <p class="note">Measure the real thickness: "3 mm" plywood is often 2.7 mm. Kerf is the width that the laser burns away. If joints are too tight, raise the clearance. Leave the lid without glue so you can open the box.</p>
         </div>

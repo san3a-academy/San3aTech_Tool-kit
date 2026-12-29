@@ -4,6 +4,7 @@ import { OrbitControls } from './vendor/OrbitControls.js';
 import { PARTS, SCREWS } from './boards.js';
 import { seat } from './geometry.js';
 import { boardModel, componentModel } from './models.js';
+import { routes } from './wiring.js';
 
 const COLORS = { box: 0xEADFE2, wood: 0xE3C08F, woodEnd: 0xC99B62, lid: 0xCF2027, pick: 0x781629 };
 
@@ -25,7 +26,7 @@ export class Viewer {
   constructor(host, { onDrag, onPick }) {
     this.host = host;
     this.view = 'open';
-    this.showBoard = true;
+    this.showBoard = this.showWires = true;
     this.selected = -1;
     this.models = new Map();
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -87,6 +88,7 @@ export class Viewer {
       board.position.add(new THREE.Vector3(...(this.shift.floor ?? [0, 0, 0])));
       this.world.add(board);
     }
+    if (this.showBoard && this.showWires && !print && this.p.circuit) this.#wires(d);
     if (!print) this.#addHandles(d);
     if (!this.framed) this.fit();
     this.draw();
@@ -126,6 +128,28 @@ export class Viewer {
     g.position.set(d.bx, d.by, d.pcbZ);
     g.userData.kept = true;
     return g;
+  }
+
+  /** The wires of a Bench project, and the resistors that hang on them. */
+  #wires(d) {
+    const { wires, loose } = routes(this.p, d, this.shift), byColor = new Map();
+    for (const { link, points } of wires) if (points.length) byColor.set(link.color, [...(byColor.get(link.color) ?? []), points]);
+    for (const [color, lines] of byColor) {
+      const material = new THREE.MeshLambertMaterial({ color });
+      for (const points of lines) {
+        const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(V3)), points.length, 0.65, 6);
+        const mesh = new THREE.Mesh(tube, material);
+        mesh.raycast = () => {};                 // a wire is not in the way when a component is dragged
+        this.world.add(mesh);
+      }
+    }
+    for (const { at } of loose) {
+      const body = new THREE.Mesh(new THREE.CapsuleGeometry(1.2, 4.5, 4, 10), new THREE.MeshLambertMaterial({ color: 0xd9b382 }));
+      body.rotation.z = Math.PI / 2;
+      body.position.set(...at);
+      body.raycast = () => {};
+      this.world.add(body);
+    }
   }
 
   /** A thin see-through plate over each added opening, to grab it with. */

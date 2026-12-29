@@ -1,11 +1,8 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Link, useLocation } from 'react-router-dom';
 import { useFlowStore } from './stores/useFlowStore.ts';
 import { initialFlows } from './data/flowRegistry.ts';
 import Dashboard from './pages/Dashboard.tsx';
-import DebuggerWizard from './pages/DebuggerWizard.tsx';
-import DebuggerFlowchart from './pages/DebuggerFlowchart.tsx';
-import DeveloperEditor from './pages/DeveloperEditor.tsx';
 import CoursesHub from './pages/CoursesHub.tsx';
 import {
   LayoutDashboard,
@@ -22,6 +19,11 @@ import {
 import { clsx } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
+
+// These pages need large libraries (diagrams, code editor), so they load only when someone opens them.
+const DebuggerWizard = lazy(() => import('./pages/DebuggerWizard.tsx'));
+const DebuggerFlowchart = lazy(() => import('./pages/DebuggerFlowchart.tsx'));
+const DeveloperEditor = lazy(() => import('./pages/DeveloperEditor.tsx'));
 
 // Debugging Fundamentals used to sit behind a password; the whole site is public now.
 function DebuggingGate({ children }: { children: React.ReactNode }) {
@@ -159,6 +161,7 @@ function App() {
               <Menu size={24} />
             </button>
 
+            <Suspense fallback={<p className="p-8" role="status">Loading…</p>}>
             <Routes>
               <Route path="/" element={<Dashboard />} />
               <Route path="/courses" element={<CoursesHub />} />
@@ -168,6 +171,7 @@ function App() {
               <Route path="/courses/debugging/system-map" element={<DebuggingGate><SystemMapRedirect /></DebuggingGate>} />
               <Route path="/courses/debugging/developer" element={<DebuggingGate><DeveloperEditor /></DebuggingGate>} />
             </Routes>
+            </Suspense>
           </main>
         </div>
       </Router>

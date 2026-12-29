@@ -112,3 +112,32 @@ legend + * { clear: both; }
 #plan .pcb { fill: var(--sunken); stroke: var(--maroon); stroke-width: 1px; }
 #plan text { fill: var(--ink); font-weight: 600; }
 #addShape { margin-top: 14px; }
+
+/* Bench project, wiring list and parts list */
+.note.first { margin-top: 0; }
+.error { margin: 8px 0 0; font-size: 15px; color: #8F1C13; }
+.error:empty { display: none; }
+.bench-open { display: grid; gap: 10px; margin-top: 10px; justify-items: start; }
+.bench-link { width: 100%; }
+.bench-link span { display: flex; gap: 8px; }
+#bench { margin-top: 14px; padding: 12px; background: var(--bg); border-radius: 4px; }
+#bench header { display: flex; align-items: center; gap: 8px; }
+#bench header strong { flex: 1; overflow-wrap: anywhere; }
+#benchParts { list-style: none; margin: 8px 0 0; padding: 0; max-height: 300px; overflow-y: auto; }
+#benchParts li { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 40px; border-top: 1px solid var(--line); font-size: 15px; }
+#benchParts small { color: var(--muted); font-size: 14px; }
+.link { border: 0; background: none; padding: 8px 0; color: var(--maroon); font-weight: 600; text-decoration: underline; cursor: pointer; white-space: nowrap; }
+#listView { position: absolute; inset: 0; overflow: auto; padding: 0 20px 12px; touch-action: auto; }
+#listView table { width: 100%; border-collapse: collapse; background: var(--panel); font-size: 15px; }
+#listView th, #listView td { padding: 7px 12px; text-align: start; border-bottom: 1px solid var(--line); vertical-align: top; }
+#listView thead th { position: sticky; top: 0; background: var(--night); color: #fff; }
+#listView .group th { padding-top: 14px; font: 800 15px/1.2 var(--display); }
+#listView td:last-child { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.chip { display: inline-block; width: 14px; height: 14px; margin-inline-end: 8px; border: 1px solid var(--line-strong); border-radius: 50%; vertical-align: -2px; }
+.seg { flex-wrap: wrap; }
+#listView a { color: var(--maroon); font-weight: 600; }
+/* Until the first design is built, the results keep out of sight, so nothing on the page jumps */
+body:not(.ready) .result { visibility: hidden; }
+body:not(.ready) .stage-bar .only-print { display: none; }
+body:not(.ready) .result { min-height: 172px; }
+@media (max-width: 480px) { body:not(.ready) .result { min-height: 330px; } }

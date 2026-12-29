@@ -17,7 +17,14 @@ export default defineConfig({
         // static HTML and must be loaded from the network.
         navigateFallbackAllowlist: [/^\/$/, /^\/courses(\/|$)/],
         // The PCB kit is a separate app; don't precache it for every visitor.
-        globIgnores: ['**/node_modules/**', 'employability/pcb-design-and-manufacturing/**', 'tools/diagram-studio/vendor/**', 'tools/enclosure-generator/vendor/**']
+        // The same goes for the parts of the debugging pages: only the first page's own files (index-*) are precached.
+        globIgnores: ['**/node_modules/**', 'onboarding/**', 'employability/pcb-design-and-manufacturing/**', 'tools/diagram-studio/vendor/**', 'tools/enclosure-generator/vendor/**', 'assets/!(index)-*.js'],
+        // Files that were used once open from this browser the next time, also without internet.
+        runtimeCaching: [{
+          urlPattern: ({ url, sameOrigin }) => sameOrigin && /^\/(assets|tools\/enclosure-generator\/(vendor|fonts))\//.test(url.pathname),
+          handler: 'StaleWhileRevalidate',
+          options: { cacheName: 'used-files', expiration: { maxEntries: 120, maxAgeSeconds: 60 * 60 * 24 * 60 } }
+        }]
       },
       includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'mask-icon.svg'],
       manifest: {
