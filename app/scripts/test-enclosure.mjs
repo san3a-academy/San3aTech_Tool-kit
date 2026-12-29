@@ -89,8 +89,9 @@ test('every ready-made part opens a hole on every face', () => {
     const q = design({ ...p, cuts: [cut] });
     const r = build(wasm, q);
     const [now, before] = face === 'lid' ? [r.lid, plain.lid] : [r.base, plain.base];
-    const { screw, shape, fit } = PARTS[part], room = fit ? 2 * (q.fit + q.shrink) : 0, W = cut.w + room;
-    const screws = screw ? (cut.sy ? 4 : 2) * Math.PI * SCREWS[screw].print ** 2 / 4 : 0;
+    const { screw, shape, fit, snug, one, slot = 0 } = PARTS[part], room = fit ? 2 * (q.fit + q.shrink) : snug ? 2 * q.shrink : 0, W = cut.w + room;
+    const hole = SCREWS[screw]?.print;
+    const screws = slot ? hole * (hole + slot) : one ? Math.PI * hole ** 2 / 4 : screw ? (cut.sy ? 4 : 2) * Math.PI * SCREWS[screw].print ** 2 / 4 : 0;
     const extra = (PARTS[part].extra ?? []).reduce((t, [, , a, b]) => t + (a + 2 * q.shrink) * (b + 2 * q.shrink), 0);
     const area = screws + extra + { rect: W * (cut.h + room), round: Math.PI * W ** 2 / 4, pair: Math.PI * W ** 2 / 2, none: 0 }[shape];
     const removed = (before.volume - now.volume) / 2;     // walls and lid are 2 mm thick

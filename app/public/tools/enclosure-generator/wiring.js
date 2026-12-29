@@ -19,9 +19,9 @@ const PINS = {
   'keypad-4x4': pins('R1 R2 R3 R4 C1 C2 C3 C4', row(8, -8.89, 0, -5)), 'keypad-3x4': pins('R1 R2 R3 R4 C1 C2 C3', row(7, -7.62, 0, -5)),
   'lcd1602-i2c': pins('GND VCC SDA SCL', row(4, -40, 12, -8.2, 0, -2.54)),
   'seven-seg-cc': { ...pins('e d K1 c dp', row(5, -5.08, -7.6, -9)), ...pins('g f K2 a b', row(5, -5.08, 7.6, -9)) },
-  'hcsr04': pins('VCC TRIG ECHO GND', row(4, -3.81, -15, -3.2)), 'ir-obstacle': pins('VCC GND OUT', row(3, -2.54, 0.8, -45)),
+  'hcsr04': pins('VCC TRIG ECHO GND', row(4, -3.81, -15, -3.2)), 'ir-obstacle': pins('VCC GND OUT', row(3, -2.54, -42, -2.9)),
   'dht11': pins('DATA VCC GND', row(3, -2.54, -30, -2.3)), 'lm35': lugs('VS VOUT GND', 1.27, -10),
-  'ldr-module': pins('VCC AO DO GND', row(4, -3.81, 0.8, -50)), 'hw508': pins('S + -', row(3, -2.54, -16, -9.2)),
+  'ldr-module': { ...pins('VCC GND DO', row(3, -2.54, -42, -2.9)), ...pins('AO', row(1, 2.54, -42, -2.9)) }, 'hw508': pins('+ S -', row(3, -2.54, -33, 1.2)),
   'sg90': pins('GND V+ SIG', row(3, 15, -1.2, -15.5, 0, 1.2)), 'fan-5v': pins('+ -', row(2, 20, -23, -5, 3)),
   'mpu6050': pins('VCC GND SCL SDA XDA XCL AD0 INT', row(8, -8.89, -6.3, 15)), 'rcwl0516': pins('3V3 GND OUT VIN CDS', row(5, -16, -5.1, 15, 0, 2.54)),
   'ky017-tilt': pins('- + S', row(3, -2.54, -7.5, 15)),
@@ -38,7 +38,7 @@ const middle = (list) => list.reduce((a, b) => add(a, b), [0, 0, 0]).map((x) => 
 function partPin(p, c, d, type, pin) {
   const s = seat(c, d), out = cross(s.right, s.up), [r, u] = c.turn ? [s.up, s.right.map((x) => -x)] : [s.right, s.up];
   const [x, y, z0] = PINS[type]?.[pin] ?? [0, 0, 0], none = PARTS[c.part].shape === 'none';
-  const z = z0 - (none ? -1 : 1) * pushOf(holderOf(p, c), { lid: d.lidT, floor: d.floor }[c.face] ?? d.wall, c.part);
+  const z = z0 - (none ? -1 : 1) * pushOf(holderOf(p, c), c);
   return { at: add(add(add(s.at, r, x), u, y), out, z), way: none ? out : out.map((n) => -n), move: c.face };
 }
 

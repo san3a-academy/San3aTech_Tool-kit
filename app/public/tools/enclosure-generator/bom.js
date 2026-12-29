@@ -29,8 +29,19 @@ export function fasteners(p, d) {
   if (d.cradle) hold(d.cradle, d.floor);
   p.cuts.forEach((c) => { const h = holderOf(p, c); if (h) hold(h, { lid: d.lidT, floor: d.floor }[c.face] ?? d.wall); });
   for (const [size, n] of Object.entries(m3)) put(`M3 x ${size} mm screws with nuts for the printed holders`, n);
+  const one = {};                                     // the single screw of modules such as the IR sensor
+  let spacers = 0;
+  p.cuts.forEach((c) => {
+    const { one: single, lift } = PARTS[c.part], panel = { lid: d.lidT, floor: d.floor }[c.face] ?? d.wall;
+    if (!single || c.hold !== 'own' || !c.sy) return;
+    const long = [8, 10, 12, 16, 20, 25, 30].find((n) => n >= panel + lift + 1.6 + 2.9) ?? 35, key = `${c.screw} x ${long}`;
+    one[key] = (one[key] ?? 0) + 1;
+    spacers++;
+  });
+  for (const [size, n] of Object.entries(one)) put(`${size} mm screws with nuts for the sensor modules`, n);
+  if (spacers) put('3 mm spacers for the sensor modules (or a nut and a washer)', spacers);
   const small = {};                                   // screws that hold the components
-  p.cuts.forEach((c) => { const n = openings({ ...p, cuts: [c] }, d).filter((o) => o.screw === 'own').length; if (n) small[c.screw] = (small[c.screw] || 0) + n; });
+  p.cuts.filter((c) => !PARTS[c.part].one).forEach((c) => { const n = openings({ ...p, cuts: [c] }, d).filter((o) => o.screw === 'own').length; if (n) small[c.screw] = (small[c.screw] || 0) + n; });
   for (const [size, n] of Object.entries(small)) put(`${size} screws with nuts for the components`, n);
   return list;
 }

@@ -124,6 +124,18 @@ const led = (color, rough) => (k) => {
   const m = lens(color, rough);
   k.rod(2.9, 1, m, 0, 0, -1); k.rod(2.5, 5.2, m, 0, 0, 0); k.dome(2.5, m, 0, 0, 5.2);
 };
+/** The board of the IR and LDR modules: 32 x 14 mm, one hole, and a header at its far end. Its back is at z = 0. */
+function sensorBoard(k, name) {
+  k.pcb(14, 32, BLUE, { y: -19, z: -1.6, holes: [[0, -8.4, 3]] });
+  k.box(6.6, 6.6, 5, plastic('#2f6fd6'), -3, -17, -6.6); k.box(5, 5, 1.5, plastic(PLUG), 3.6, -17, -3.1);
+  for (const x of [-5, 5]) k.box(1.6, 3.2, 0.8, plastic('#f2f2ee'), x, -27.4, -2.4);
+  k.edgePins(3, -34.5, -4.1);
+}
+/** From the edge of the board outwards, and then forward to z. */
+function bentLeg(k, x, z) {
+  k.box(0.5, 5, 0.5, metal('#d2d4d6'), x, -2.25, -2.6);
+  if (z > -2.1) k.box(0.5, 0.5, z + 2.1, metal('#d2d4d6'), x, 0, -2.1);
+}
 const legs = (k, xs, long) => { for (const x of xs) k.rod(0.28, long, metal('#d2d4d6'), x, 0, -1 - long, 0.28, 8); };
 const button = (r, long) => (k, t) => {           // threaded panel button with a nut behind the panel
   k.rod(r - 0.2, long + t, plastic('#242424', 0.45), 0, 0, -long);
@@ -171,7 +183,7 @@ const COMPONENTS = {
     for (const y of [-7.6, 7.6]) for (let i = -2; i <= 2; i++) k.box(0.5, 0.3, 6, metal(), i * 2.54, y, -10);
   },
   'dht11': (k) => {                               // KY-015 module: the blue sensor sits near the top of its board
-    k.pcb(14.5, 34, BLUE, { y: -7.25, z: -1.6, text: [['S', -2.54, -11, 1.8], ['+', 0, -11, 1.8], ['\u2212', 2.54, -11, 1.8]] });
+    k.pcb(14.5, 34, BLUE, { y: -7.25, z: -1.6, holes: [[0, -8.75, 3]], text: [['S', -2.54, -11.8, 1.8], ['+', 0, -11.8, 1.8], ['\u2212', 2.54, -11.8, 1.8]] });
     k.box(12, 15.5, 5.5, plastic('#3f86d8', 0.6), 0, 0, 0);
     k.face(12, 15.5, '#3f86d8', (g) => { g.fillStyle = '#1d4b80'; for (let r = 0; r < 7; r++) for (let i = 0; i < 4; i++) g.fillRect(-4.6 + i * 2.6, -6.5 + r * 2, 1.5, 1); }, 0, 0, 5.53);
     for (let i = -1; i <= 1; i++) k.box(0.64, 9, 0.64, gold(), i * 2.54, -25.7, -2.6);
@@ -204,42 +216,41 @@ const COMPONENTS = {
     k.face(4.4, 4.4, null, (g) => { g.strokeStyle = '#a5402c'; g.lineWidth = 0.4; g.beginPath(); g.moveTo(-1.6, -1.2); for (let i = 0; i < 5; i++) g.lineTo(i % 2 ? -1.6 : 1.6, -1.2 + i * 0.6); g.stroke(); }, 0, 0, 3.43);
     for (const x of [-1.3, 1.3]) k.rod(0.28, 7, metal('#d2d4d6'), x, 0, -6, 0.28, 8);
   },
-  'ir': (k) => {                                  // lies flat, with its two LEDs looking out of the slot
-    for (const [x, c] of [[-3.3, '#dfe8ee'], [3.3, '#141418']]) { const m = lens(c, 0.15); k.rod(2.5, 7, m, x, 0, -2); k.dome(2.5, m, x, 0, 5); k.rod(2.9, 1, m, x, 0, -3); for (const s of [-0.9, 0.9]) k.rod(0.25, 7, metal(), x + s, 0, -10, 0.25, 8); }
-    k.box(14, 1.6, 32, plastic('#1b6b34'), 0, -1.2, -40);
-    k.box(6, 1.6, 5, plastic(PLUG), -3, 0.4, -22);
-    k.box(6.6, 4.8, 6.6, plastic('#2f6fd6'), 3, 2, -23);
-    k.box(7.6, 2.5, 2.5, plastic(PLUG), 0, 0.8, -39);
-    for (let i = -1; i <= 1; i++) k.box(0.64, 0.64, 8, gold(), i * 2.54, 0.8, -45);
+  // The IR and LDR modules lie with their back to the panel. The legs of the LEDs and of the sensor are bent towards it.
+  'ir': (k) => {
+    sensorBoard(k, 'IR');
+    for (const [x, c] of [[-3.3, '#141418'], [3.3, '#dfe8ee']]) {
+      const m = lens(c, 0.15);
+      k.rod(2.9, 1, m, x, 0, -1.6); k.rod(2.5, 5.1, m, x, 0, -0.6); k.dome(2.5, m, x, 0, 4.5);
+      for (const s of [-1.27, 1.27]) bentLeg(k, x + s, -1.6);
+    }
   },
-  'ldr-module': (k) => {                          // stands behind the panel, with the light sensor on its long legs
-    k.rod(2.55, 2.4, plastic('#e0b072', 0.45), 0, 0, -1);
-    k.face(4.4, 4.4, null, (g) => { g.strokeStyle = '#a5402c'; g.lineWidth = 0.4; g.beginPath(); g.moveTo(-1.6, -1.2); for (let i = 0; i < 5; i++) g.lineTo(i % 2 ? -1.6 : 1.6, -1.2 + i * 0.6); g.stroke(); }, 0, 0, 1.43);
-    for (const x of [-1.3, 1.3]) k.rod(0.28, 10, metal('#d2d4d6'), x, 0, -11, 0.28, 8);
-    k.box(14, 1.6, 32, plastic(BLUE), 0, -1.2, -43);
-    k.box(6.4, 4.8, 6.4, plastic('#2f6fd6'), 3, 2, -29); k.box(5, 1.5, 4, plastic(PLUG), -3, 0.35, -22);
-    k.box(10.2, 2.5, 2.5, plastic(PLUG), 0, 0.8, -42);
-    for (let i = 0; i < 4; i++) k.box(0.64, 0.64, 8, gold(), (i - 1.5) * 2.54, 0.8, -50);
+  'ldr-module': (k) => {
+    sensorBoard(k, 'LDR');
+    k.rod(2.55, 2, plastic('#e0b072', 0.45), 0, 0, 0.4);
+    k.face(4.4, 4.4, null, (g) => { g.strokeStyle = '#a5402c'; g.lineWidth = 0.4; g.beginPath(); g.moveTo(-1.6, -1.2); for (let i = 0; i < 5; i++) g.lineTo(i % 2 ? -1.6 : 1.6, -1.2 + i * 0.6); g.stroke(); }, 0, 0, 2.43);
+    for (const x of [-1.27, 1.27]) bentLeg(k, x, 0.4);
   },
   'lm35': (k) => { k.box(4.6, 3.5, 4.6, plastic('#1b1b1d', 0.5), 0, 0, -1); k.face(4, 3, null, (g) => { g.fillStyle = '#d8d8d4'; g.font = '700 1.2px Arial, sans-serif'; g.fillText('LM35', 0, 0); }, 0, 0, 3.63); legs(k, [-1.27, 0, 1.27], 10); },
   'slide': (k, t) => {
     k.box(8.6, 4.3, t + 3, metal('#b9bcc1'), 0, 0, -3); k.box(4, 1.8, 0.1, plastic(PLUG), 0, 0, t); k.box(1.8, 1.6, 3.6, plastic(PLUG), -1, 0, t);
     for (let i = -1; i <= 1; i++) k.box(0.6, 0.4, 5, metal(), i * 2.54, 0, -8);
   },
-  'hw508': (k) => {
-    k.pcb(14.6, 18, BLUE, { y: -1.5, z: -7.6, holes: [[-5.1, -6, 2.4], [5.1, -6, 2.4]], text: [['S', -2.54, -7, 1.5], ['+', 0, -7, 1.5], ['\u2212', 2.54, -7, 1.5]] });
-    k.rod(5.95, 8, plastic(PLUG, 0.45), 0, 0, -6, 5.95, 36); k.rod(1, 0.1, plastic('#5b5b60'), 0, 0, 2);
-    k.edgePins(3, -10, -10.1);
+  'hw508': (k) => {                               // blue board, 33 x 13 mm, with the buzzer at one end
+    k.pcb(13, 33, BLUE, { y: -9.5, z: -1.6, holes: [[0, -0.5, 3]], text: [['+', -2.54, -11, 1.5], ['S', 0, -11, 1.5], ['\u2212', 2.54, -11, 1.5]] });
+    k.rod(5.95, 8, plastic(PLUG, 0.45), 0, 0, 0, 5.95, 36); k.rod(1, 0.1, plastic('#5b5b60'), 0, 0, 8);
+    k.box(3, 1.6, 1.1, plastic(PLUG), 0, -15.6, 0);
+    k.edgePins(3, -28, 0);
   },
   'tilt': (k, t, c) => {
-    if (!c.held) k.box(14, 17.5, SPACER, plastic('#e9e2cf', 0.9), 0, 0, 0);
-    k.pcb(15, 18.5, '#17181a', { z: SPACER, holes: [[-4.9, 3, 2.3], [4.9, 3, 2.3]], text: [['KY-017', 0, -4, 1.4]] });
+    stand(k, t, c, 14, 17.5);
+    k.pcb(15, 18.5, '#17181a', { z: SPACER, holes: [[-4.9, 6.6, 2.3], [4.9, 6.6, 2.3]], text: [['KY-017', 0, -4, 1.4]] });
     const glass = k.rod(2, 9, plastic('#cfe3ea', 0.15), 0, 0, 0); glass.rotation.x = Math.PI / 2; glass.position.set(0, 3, SPACER + 4.2);
     k.header(3, -2.54, -7.5, SPACER + 1.6);
   },
   'mosfet': (k, t, c) => {
-    if (!c.held) k.box(16, 33, SPACER, plastic('#e9e2cf', 0.9), 0, 0, 0);
-    k.pcb(17, 34, '#1b2c5e', { z: SPACER, holes: [[-7.05, 4, 2], [7.05, 4, 2]], text: [['MOSFET', 0, 2, 1.8]] });
+    stand(k, t, c, 16, 33);
+    k.pcb(17, 34, '#1b2c5e', { z: SPACER, holes: [[-7.05, -15.35, 2], [7.05, -15.35, 2]], text: [['MOSFET', 0, 2, 1.8]] });
     for (const x of [-4, 4]) k.box(6.5, 7, 2.3, plastic(PLUG), x, -4, SPACER + 1.6);
     k.terminal(2, -3.9, 12.6, SPACER + 1.6, 'x', '#2c7a3f', 3.8); k.terminal(2, 4.1, 12.6, SPACER + 1.6, 'x', '#2c7a3f', 3.8);
     k.header(2, -1.27, -15, SPACER + 1.6);
@@ -256,7 +267,7 @@ const COMPONENTS = {
     k.box(10, 4, 1.6, plastic(PLUG), -2, 0, SPACER + 1.6);
     k.box(3, 1.6, 1.2, plastic(PLUG), 8, 1, SPACER + 1.6);
     k.header(5, -16, -5.1, SPACER + 1.6, { dir: 'y' });
-    if (!c.held) k.box(35, 16.4, SPACER, plastic('#e9e2cf', 0.9), 0, 0, 0);
+    stand(k, t, c, 35, 16.4);
   },
   'mpu': (k, t, c) => {
     k.pcb(21, 16, BLUE, { z: SPACER, holes: [[-7.85, 5.5, 3], [7.85, 5.5, 3]], text: [['GY-521', 0, 5.4, 1.7]] });
@@ -347,9 +358,11 @@ const COMPONENTS = {
 /** Spacers under a module that is screwed down. */
 function spacers(k, t, c, h) {
   const { shift = [0, 0] } = c.info;
-  for (const [x, y] of corners(c)) k.rod(2.75, h - 0.05, metal('#c9a24a'), x + shift[0], y + shift[1], 0, 2.75, 6);
+  for (const [x, y] of corners(c)) k.rod(c.wide, h - 0.05, metal('#c9a24a'), x + shift[0], y + shift[1], 0, c.wide, 6);
 }
-const corners = (c) => (c.sx || c.sy ? (c.sx ? [-1, 1] : [0]).flatMap((a) => (c.sy ? [-1, 1] : [0]).map((b) => [a * c.sx / 2, b * c.sy / 2])) : []);
+/** Under a floor module: spacers at its screws, a foam pad if it is glued, or nothing when a printed holder has it. */
+function stand(k, t, c, w, h) { if (c.hold === 'own') spacers(k, t, c, SPACER); else if (!c.held) k.box(w, h, SPACER, plastic('#e9e2cf', 0.9), 0, 0, 0); }
+const corners = (c) => (c.info.one ? (c.sy ? [[0, -c.sy]] : []) : c.sx || c.sy ? (c.sx ? [-1, 1] : [0]).flatMap((a) => (c.sy ? [-1, 1] : [0]).map((b) => [a * c.sx / 2, b * c.sy / 2])) : []);
 
 /**
  * The model of one component. c: the component from the design, info: its entry in PARTS, d: screw size in mm.
@@ -362,12 +375,19 @@ export function componentModel(c, info, t, d, held = null) {
   if (held) {
     const part = new Kit();
     draw(part, t, { ...c, info, held });
-    part.position.z = -s * pushOf(held, t, c.part);
+    part.position.z = -s * pushOf(held, c);
     k.add(part, holderScrews(held, t, s));
     return k;
   }
-  draw(k, t, { ...c, info });
-  if (info.screw) for (const [x, y] of corners(c)) k.add(screwAt(d, x + shift[0], y + shift[1], t, 7, s));
+  const lift = pushOf(null, c), part = new Kit();
+  draw(part, t, { ...c, info, wide: d > 2.5 ? 2.75 : 2 });
+  part.position.z = -s * lift;
+  k.add(part);
+  if (lift) for (const [x, y] of corners({ ...c, info })) {                           // spacer, and the nut behind the module
+    k.rod(2.75, lift - 0.05, metal('#c9a24a'), x, y, -lift, 2.75, 6);
+    k.rod(3.1, 2.4, metal('#b9bcc1'), x, y, -lift - 1.6 - 2.45, 3.1, 6);
+  }
+  if (info.screw && c.hold !== 'none') for (const [x, y] of corners({ ...c, info })) k.add(screwAt(d, x + shift[0], y + shift[1], t, 7, s));
   return k;
 }
 /** A screw with its head outside the box. s: -1 when the model stands on the panel and z points into the box. */

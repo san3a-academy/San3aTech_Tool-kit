@@ -115,7 +115,7 @@ export class Viewer {
     const g = new THREE.Group();
     this.p.cuts.forEach((c, i) => {
       const s = seat(c, d), size = SCREWS[c.screw].size, held = holderOf(this.p, c);
-      const m = this.#model([c.part, c.sx, c.sy, size, thick(d, c.face), held && [this.p.fit, this.p.shrink]].join(), () => {
+      const m = this.#model([c.part, c.sx, c.sy, c.hold, size, thick(d, c.face), held && [this.p.fit, this.p.shrink]].join(), () => {
         const k = componentModel(c, PARTS[c.part], thick(d, c.face), size, held);
         if (held) k.add(solid(this.result.holders.find((h) => h.index.includes(i)).mesh, COLORS.holder));
         return k;

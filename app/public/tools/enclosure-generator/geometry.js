@@ -6,7 +6,7 @@
 //
 // Polygons, pyramids and merged shapes are worked out in shapes.js. Their layout has `faces`; a plain box has none.
 import { BOARDS, EXAMPLES, PARTS, SCREWS } from './boards.js';
-import { HOLDERS, boardSpec, buildHolders, cornerPosts, gripOf, holderOf, plan, pushOf } from './holders.js';
+import { boardSpec, buildHolders, cornerPosts, gripOf, holdChoices, holdFirst, holderOf, plan, pushOf } from './holders.js';
 import { ADD_LIMITS, MAX_ADD, SHAPES, SHAPE_LIMITS, boxInside, boxWall, boxesHit, isPlain, offsetPoly, outlineAt, point, rectInside, shapeLayout, sideDir, wallTowards } from './shapes.js';
 
 const RIM = 1.5;   // thickness of the lid's inner rim
@@ -60,6 +60,18 @@ const clamp = (v, [lo, hi], fallback) => {
   return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : fallback;
 };
 
+/** How a component is fixed. Designs from before the printed holders keep their own screws or glue. */
+function howHeld({ part, hold }) {
+  const list = holdChoices(part).map(([v]) => v);
+  return list.length ? { hold: list.includes(hold) ? hold : list.includes('own') ? 'own' : 'none' } : {};
+}
+/** Older designs do not know the holes of every module, and their IR module stood in one wide slot. */
+function newest(c) {
+  const { one, w, h } = PARTS[c.part], out = { ...c };
+  if (holdChoices(c.part).length && c.hold !== 'own' && !c.sx && !c.sy) out.sx = out.sy = undefined;
+  return one && c.w !== c.h && w === h ? { ...out, w, h } : out;
+}
+
 /** Keeps only known settings with safe values. Used on everything that comes from a link. */
 export function clean(input) {
   const src = input && typeof input === 'object' ? input : {};
@@ -81,14 +93,13 @@ export function clean(input) {
   if (typeof src.name === 'string') out.name = src.name.slice(0, 40);
   out.cuts = (Array.isArray(src.cuts) ? src.cuts : []).slice(0, 30)
     .filter((c) => c && Object.hasOwn(PARTS, c.part) && (FACES.includes(c.face) || /^[a-e]\d\d?[b-f]?$/.test(c.face)))
-    .map((c) => ({
+    .map(newest).map((c) => ({
       part: c.part, face: c.face,
       x: clamp(c.x, CUT_LIMITS.x, 0), z: clamp(c.z, CUT_LIMITS.z, 0),
       w: clamp(c.w, CUT_LIMITS.w, PARTS[c.part].w), h: clamp(c.h, CUT_LIMITS.h, PARTS[c.part].h),
       sx: clamp(c.sx, CUT_LIMITS.sx, PARTS[c.part].sx || 0), sy: clamp(c.sy, CUT_LIMITS.sy, PARTS[c.part].sy || 0),
       screw: Object.hasOwn(SCREWS, c.screw) ? c.screw : PARTS[c.part].screw || 'M3', turn: c.turn === true,
-      // Designs from before the printed holders keep their own screws or glue
-      ...(HOLDERS[c.part] ? { hold: c.hold === 'printed' ? 'printed' : PARTS[c.part].screw ? 'own' : 'none' } : {}),
+      ...howHeld(c),
       ...(out.circuit?.parts.some((q) => q.id === c.ref) ? { ref: c.ref } : {})
     }));
   // Wall names differ between a plain box (front, left...) and the other shapes (a1, a2, b1...)
@@ -235,7 +246,7 @@ export function openings(p, d = layout(p)) {
   p.cuts.forEach((c, i) => {
     const part = PARTS[c.part];
     const [u, v] = centre(c, d), to = frame(c), held = holderOf(p, c), extra = d.laser ? 0 : p.shrink;
-    const room = part.fit ? 2 * (p.fit + extra) : 0, clear = d.laser ? 'clear' : 'print';
+    const room = part.fit ? 2 * (p.fit + extra) : part.snug ? 2 * extra : 0, clear = d.laser ? 'clear' : 'print';
     const add = (dx, dy, w, h, shape, screw) => {
       const [du, dv] = to(dx, dy);
       list.push({ face: c.face, u: u + du, v: v + dv, w: c.turn ? h : w, h: c.turn ? w : h, shape, screw, from: 'cut', index: i, label: part.name });
@@ -246,9 +257,10 @@ export function openings(p, d = layout(p)) {
     else if (part.shape === 'round') add(0, 0, w, w, 'round');
     else if (part.shape === 'rect') add(0, 0, w, h, 'rect');
     for (const [x, y, wide, high] of part.extra ?? []) add(x, y, wide + 2 * extra, high + 2 * extra, 'rect', 'extra');
-    if (!held && part.screw && (c.sx || c.sy)) {
+    if (!held && c.hold !== 'none' && part.screw && (c.sx || c.sy)) {
       const [ox, oy] = part.shift || [0, 0], hole = SCREWS[c.screw][clear];
-      for (const a of c.sx ? [-1, 1] : [0]) for (const b of c.sy ? [-1, 1] : [0]) add(ox + a * c.sx / 2, oy + b * c.sy / 2, hole, hole, 'round', 'own');
+      if (part.one) add(0, -c.sy, hole, hole + (part.slot ?? 0), part.slot ? 'rect' : 'round', 'own');
+      else for (const a of c.sx ? [-1, 1] : [0]) for (const b of c.sy ? [-1, 1] : [0]) add(ox + a * c.sx / 2, oy + b * c.sy / 2, hole, hole, 'round', 'own');
     }
   });
   if (d.mount === 'ties') {                                  // two pairs of slots beside the board
@@ -285,11 +297,12 @@ export const mirrored = (c) => ['back', 'left', 'floor'].includes(c.face) !== (P
 export function footprint(p, c) {
   let { body: [w, h, depth], off: [x, y] = [0, 0] } = PARTS[c.part];
   const held = holderOf(p, c);
+  depth += pushOf(held, c);
   if (held) {
     const mix = (a, wa, b, wb) => { const lo = Math.min(a - wa / 2, b - wb / 2), hi = Math.max(a + wa / 2, b + wb / 2); return [(lo + hi) / 2, hi - lo]; };
     [x, w] = mix(x, w, held.ox, held.size[0]);
     [y, h] = mix(y, h, held.oy, held.size[1]);
-    depth = Math.ceil(Math.max(depth + pushOf(held, p.method === 'laser' ? p.sheet : { lid: p.lid, floor: p.floor }[c.face] ?? p.wall, c.part), held.depth));
+    depth = Math.ceil(Math.max(depth, held.depth));
   }
   const [ou, ov] = frame(c)(x, y);
   return { ou, ov, bw: c.turn ? h : w, bh: c.turn ? w : h, depth };
@@ -428,11 +441,15 @@ export function makeRoom(p) {
  * narrow for a printed holder: then the component goes in without one.
  */
 export function place(p, part, face, wantX = 0, extra = {}) {
+  const size = (r) => { const s = layout(r).size; return s.x * s.y * s.z; };
+  if (PARTS[part].one && extra.turn === undefined && !isFlat(face)) {              // these are long: they may lie sideways on a wall
+    return [false, true].map((turn) => place(p, part, face, wantX, { ...extra, turn })).reduce((a, b) => (size(b) < size(a) - 1 ? b : a));
+  }
   const q = placeOne(p, part, face, wantX, extra);
-  if (extra.hold || !asNew(part, face).hold) return q;
+  if (extra.hold || asNew(part, face).hold !== 'printed') return q;
   const wrong = (r) => check(r, Infinity).some((m) => m.level === 'bad' || m.fix);
   if (!wrong(q)) return q;
-  const bare = placeOne(p, part, face, wantX, { ...extra, hold: 'none' });      // clean() makes it 'own' if it has screws
+  const bare = placeOne(p, part, face, wantX, { ...extra, hold: holdChoices(part).find(([v]) => v !== 'printed')[0] });
   return wrong(bare) ? q : bare;
 }
 
@@ -452,10 +469,10 @@ function placeOne(p, part, face, wantX, extra) {
   return tries.filter(Boolean).sort((a, b) => cost(a) - cost(b))[0] || tryPlace(p, part, face, wantX, extra, false, 40);
 }
 
-/** A component as it is added to a design: with a printed holder if it has no holes for M3 screws. */
+/** A component as it is added to a design: held by its own holes, or with a printed holder if it has none. */
 function asNew(part, face, extra = {}, x = 0) {
   const { w, h, sx = 0, sy = 0 } = PARTS[part];
-  return { w, h, sx, sy, ...(HOLDERS[part] && HOLDERS[part].standard !== false ? { hold: 'printed' } : {}), ...extra, part, face, x, z: 0 };
+  return { w, h, sx, sy, ...(holdFirst(part) ? { hold: holdFirst(part) } : {}), ...extra, part, face, x, z: 0 };
 }
 
 function tryPlace(p, part, face, wantX, extra, strict, turns) {

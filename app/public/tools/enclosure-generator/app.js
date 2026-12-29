@@ -222,8 +222,8 @@ for (const id of SELECTS) $(id).addEventListener('change', (e) => {
   if (next.mount === 'cradle' && p.method === 'laser') next.under = Math.max(6, p.under);   // room for the nuts
   change(next);
 });
-/** Printed holders for every component that has no holes for M3 screws. */
-const canHold = (c) => holdChoices(c.part).length > 0 && HOLDERS[c.part].standard !== false && c.hold !== 'printed';
+/** Printed holders for every component without usable holes of its own. */
+const canHold = (c) => HOLDERS[c.part]?.standard && c.hold !== 'printed';
 $('holdAll').addEventListener('click', () => { change(makeRoom(clean({ ...p, cuts: p.cuts.map((c) => (canHold(c) ? { ...c, hold: 'printed' } : c)) }))); say('Printed holders added. Undo takes them away.'); });
 $('tabs').addEventListener('change', (e) => change({ tabs: e.target.checked }));
 $('name').addEventListener('change', (e) => change({ name: e.target.value }));
@@ -274,10 +274,10 @@ function drawCuts() {
     };
     field('Right of centre', 'x', [-200, 200]);
     field(c.face === 'lid' || c.face === 'floor' ? 'Back from centre' : 'Height from bottom', 'z', [-200, 200]);
-    const what = part.fit ? 'Part' : 'Opening';
-    if (part.shape !== 'none') field(part.shape === 'rect' ? `${what} width` : part.fit ? 'Part diameter' : 'Hole diameter', 'w', [1, 200]);
+    const what = part.fit || part.snug ? 'Part' : 'Opening';
+    if (part.shape !== 'none') field(part.shape === 'rect' ? `${what} width` : part.fit || part.snug ? 'Part diameter' : 'Hole diameter', 'w', [1, 200]);
     if (part.shape === 'rect') field(`${what} height`, 'h', [1, 200]);
-    if (HOLDERS[c.part]) {
+    if (holdChoices(c.part).length) {
       const label = document.createElement('label'), how = document.createElement('select');
       label.className = 'wide';
       fill(how, holdChoices(c.part));
@@ -286,9 +286,11 @@ function drawCuts() {
       label.append('Hold it with', how);
       grid.append(label);
     }
-    if (part.screw && c.hold !== 'printed') {
-      field('Screws apart, across', 'sx', [0, 200]);
-      if (part.sy) field('Screws apart, up', 'sy', [0, 200]);
+    const own = part.screw && !['printed', 'none'].includes(c.hold);
+    if (own) {
+      if (part.one) field('Screw hole below the middle', 'sy', [0, 200]);
+      else field('Screws apart, across', 'sx', [0, 200]);
+      if (part.sy && !part.one) field('Screws apart, up', 'sy', [0, 200]);
       const label = document.createElement('label'), screw = document.createElement('select');
       fill(screw, Object.keys(SCREWS).map((x) => [x, x]));
       screw.value = c.screw;
@@ -298,8 +300,8 @@ function drawCuts() {
     }
     el.append(head, grid);
     if (part.holes) {
-      const [n, wide, sx, sy] = part.holes, apart = [sx, sy].filter(Boolean).join(' x '), tight = part.screw && c.hold !== 'printed' && SCREWS[c.screw].size > wide - 0.05;
-      el.append(make('p', { className: 'note', textContent: `Mounting hole${n > 1 ? 's' : ''} of the module: ${n} x ${wide} mm${apart ? `, ${apart} mm apart` : ''}.${tight ? ` ${c.screw} is tight there: widen the holes with a ${SCREWS[c.screw].size + 0.2} mm drill, or choose ${c.screw === 'M3' ? 'M2.5' : 'M2'}.` : ''}` }));
+      const [n, wide, sx, sy] = part.holes, apart = [sx, sy].filter(Boolean).join(' x '), tight = own && SCREWS[c.screw].size > wide - 0.05;
+      el.append(make('p', { className: 'note', textContent: `Mounting hole${n > 1 ? 's' : ''} of the module: ${n} x ${wide} mm${apart ? `, ${apart} mm apart` : ''}.${part.one && own ? ` Measure how far it is from the middle of the opening${part.slot ? ', because copies differ. The slot in the panel gives it some room' : ''}.` : ''}${tight ? ` ${c.screw} is tight there: widen ${n > 1 ? 'the holes' : 'the hole'} with a ${SCREWS[c.screw].size + 0.2} mm drill, or choose ${c.screw === 'M3' ? 'M2.5' : 'M2'}.` : ''}` }));
     }
     el.addEventListener('pointerdown', () => select(i));
     el.addEventListener('focusin', () => select(i));
@@ -529,7 +531,7 @@ $('useSize').addEventListener('click', () => {
 function drawPreview() {
   const id = $('newPart').value, next = p.cuts.length < 30 && place(p, id, $('newFace').value), added = next && next.cuts.at(-1);
   const { bw, bh, depth } = footprint(next || p, added ? { ...added, turn: false } : { part: id }), [w, h] = [mm(bw), mm(bh)];
-  const own = added?.hold === 'printed' ? 'Comes with a 3D-printed holder for M3 screws. ' : '';
+  const own = added?.hold === 'printed' ? 'It has no usable screw holes, so it comes with a 3D-printed holder for M3 screws. ' : '';
   $('addNote').textContent = `${own}Takes ${w} x ${h} mm${depth > 1 ? ` and ${depth} mm behind the panel` : ''}. ${next ? (inside(next) === inside(p) ? 'It fits in your box now.' : `The inside will become ${inside(next)}.`) : ''}`;
 }
 $('newPart').addEventListener('change', drawPreview);
@@ -618,7 +620,8 @@ function guide() {
     ...(result.holders.length ? ['HOLDERS (3D PRINT)', ...result.holders.map((h) => `- ${h.name}: ${h.qty}`), 'PLA, 0.2 mm layers, 3 walls, no support. They already lie the right way up.',
       'If solder on the front of a module keeps it off the panel, cut it shorter.', 'Print one first and try it. Too tight: raise "Extra for 3D-printed holes" on the page. Too loose: lower it.', 'The holes are drawn 4 mm wide, because printed holes come out smaller. M3 screws go through from outside, and the nuts go in the pockets.', ''] : []),
     'PUTTING IT TOGETHER', result.holders.some((h) => h.board) ? '1. Put the nuts in the board holder, screw it to the floor panel and click the board in.' : '1. Fix the board to the floor panel.',
-    '2. Fix each component to its panel. A component with a printed holder goes in its opening first. The holder then presses it on from behind.',
+    '2. Fix each component to its panel. An LED or buzzer is pushed into its hole from behind. A component with a printed holder goes in its opening first, and the holder presses it on.',
+    ...(p.cuts.some((c) => PARTS[c.part].one && c.hold === 'own') ? ['   Sensor modules with one hole: screw from outside, 3 mm spacer, module, nut. Bend the legs of the LEDs or the light sensor towards the panel first. Try it before you tighten the screw.'] : []),
     d.faces ? '3. Stand the walls in the floor one after the other, in the order of the names. Use wood glue and tape: these corners do not hold by themselves.'
       : '3. Join the front and back to the floor, then add the left and right walls.', '4. Connect the wires and test the project.',
     '5. Press the lid on. Do not glue the lid.', ...(d.roofH ? ['6. Glue the roof panels to each other and then to the lid. The tip stays open.'] : []), '', 'Open design.json on the page to change the design again.', ''

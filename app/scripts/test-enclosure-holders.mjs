@@ -132,15 +132,73 @@ test('expansion boards have their real holes in the floor, without the one under
   }
 });
 
-test('new components get a holder, old designs stay as they were', () => {
+test('only parts without usable holes start with a holder, and old designs stay as they were', () => {
   for (const part of Object.keys(PARTS)) {
     const q = place(clean({ ...boardSettings('none'), l: 160, w: 160, inside: 100 }), part, flat(part) ? 'floor' : 'front').cuts[0];
-    assert.equal(q.hold, HOLDERS[part] ? (HOLDERS[part].standard === false ? 'none' : 'printed') : undefined, part);
+    const choices = holdChoices(part).map(([v]) => v), first = ['ultrasonic', 'rcwl'].includes(part) ? 'printed' : choices[0];
+    assert.equal(q.hold, first, part);
     const old = clean({ cuts: [{ part, face: 'front' }] }).cuts[0].hold;
-    assert.equal(old, HOLDERS[part] ? (PARTS[part].screw ? 'own' : 'none') : undefined, part);
-    if (HOLDERS[part]) assert.ok(holdChoices(part).some(([v]) => v === old), part);
+    assert.equal(old, choices.length ? (PARTS[part].screw ? 'own' : 'none') : undefined, part);
+    for (const v of choices) assert.equal(clean({ cuts: [{ part, face: 'front', hold: v }] }).cuts[0].hold, v, part);
+    if (PARTS[part].holes && choices.length && part !== 'ultrasonic') assert.equal(q.hold, 'own', `${part} is held by its own holes`);
   }
-  assert.equal(clean({ cuts: [{ part: 'led', face: 'front', hold: '<b>' }] }).cuts[0].hold, 'none');
+  assert.equal(clean({ cuts: [{ part: 'dht11', face: 'front', hold: '<b>' }] }).cuts[0].hold, 'own');
+  assert.equal(clean({ cuts: [{ part: 'led', face: 'front', hold: 'printed' }] }).cuts[0].hold, undefined, 'an LED needs no holder');
+  // An IR module from an older design had one wide slot, and no screw
+  const { w, h, sy } = clean({ cuts: [{ part: 'ir', face: 'front', w: 12, h: 6, sx: 0, sy: 0, hold: 'printed' }] }).cuts[0];
+  assert.deepEqual([w, h, sy], [PARTS.ir.w, PARTS.ir.h, PARTS.ir.sy]);
+});
+
+test('an LED and a buzzer go into a hole of their own diameter', () => {
+  for (const [part, size] of [['led', 5], ['rgb-led', 5], ['buzzer', 12]]) for (const method of ['laser', 'print']) {
+    const p = clean({ ...boardSettings('none'), method, cuts: [{ part, face: 'front', x: 0, z: 20 }] }), [o, ...more] = openings(p);
+    assert.equal(more.length, 0);
+    assert.ok(Math.abs(o.w - size - (method === 'print' ? 2 * p.shrink : 0)) < 1e-9, `${part}, ${method}: ${o.w}`);
+  }
+});
+
+for (const part of Object.keys(PARTS).filter((id) => PARTS[id].screw)) test(`${part}: screws go through its own holes`, () => {
+  for (const method of ['laser', 'print']) {
+    const p = clean({ ...boardSettings('none'), l: 200, w: 200, inside: 180, method, cuts: [{ part, face: flat(part) ? 'floor' : 'front', x: 0, z: flat(part) ? 0 : 90 }] });
+    const d = layout(p), c = p.cuts[0], t = flat(part) ? d.floor : d.wall, s = flat(part) ? -1 : 1, size = SCREWS[c.screw].size;
+    assert.deepEqual(check(p), []);
+    const holes = openings(p, d), own = holes.filter((o) => o.screw === 'own');
+    const at = (o) => [flat(part) ? d.X / 2 - o.u : o.u - d.X / 2, o.v - (flat(part) ? d.Y / 2 : 90)];
+    assert.equal(own.length, PARTS[part].holes[0], 'one screw for each hole');
+    const model = componentModel(c, PARTS[part], t, size);
+    model.updateMatrixWorld(true);
+    // The circuit board has a real hole there: a line through it meets nothing but the screw, its nut and its spacer
+    const boards = [];
+    model.traverse((o) => { if (o.isMesh && o.geometry.type === 'ExtrudeGeometry' && o.geometry.parameters.shapes.holes.length) boards.push(o); });
+    if (part !== 'servo') assert.ok(boards.length, 'the board is drawn with its holes');
+    for (const o of own) for (const [dx, dy] of [[0, 0], [0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9]]) {
+      const [x, y] = at(o), ray = new THREE.Raycaster(new THREE.Vector3(x + dx, y + dy, 100), new THREE.Vector3(0, 0, -1));
+      assert.equal(ray.intersectObjects(boards, false).length, 0, `${method}: no hole in the module at ${x}, ${y}`);
+    }
+    // Nothing of the module is inside the panel
+    let panel = Manifold.cube([150, 150, t], true).translate([0, 0, s * t / 2]);
+    for (const o of holes) panel = panel.subtract((o.shape === 'round' ? Manifold.cylinder(40, o.w / 2, o.w / 2, 64, true) : Manifold.cube([o.w, o.h, 40], true)).translate([...at(o), 0]));
+    solids(model).forEach((o, i) => assert.ok(overlap(o, panel) < 0.05, `${method}: shape ${i} is inside the panel by ${overlap(o, panel)}, ${JSON.stringify(o.boundingBox())}`));
+    // The page keeps enough space free behind the panel
+    const [b] = bodies(p, d), deep = Math.max(...solids(model).map((o) => (s > 0 ? -o.boundingBox().min[2] : o.boundingBox().max[2])));
+    assert.ok(deep <= b.depth + 0.1, `${deep} mm deep, ${b.depth} planned`);
+  }
+});
+
+test('one screw and one spacer for each sensor module, also when it lies sideways', () => {
+  const box = { ...boardSettings('none'), l: 160, w: 80, inside: 30, method: 'laser' };
+  for (const part of Object.keys(PARTS).filter((id) => PARTS[id].one)) {
+    const p = place(clean(box), part, 'front'), [c] = p.cuts, d = layout(p), hole = openings(p, d).find((o) => o.screw === 'own'), eye = openings(p, d).find((o) => !o.screw);
+    assert.equal(c.turn, true, `${part} lies sideways, so a low box stays low`);
+    assert.ok(Math.abs(hole.v - eye.v) < 4 && Math.abs(hole.u - eye.u) > 9);
+    const list = fasteners(p, d);
+    assert.equal(list.find((x) => x.item.startsWith('M3 x 12 mm') && x.item.includes('sensor')).qty, 1, part);
+    assert.equal(list.find((x) => x.item.startsWith('3 mm spacers')).qty, 1);
+    assert.deepEqual(check(p), [], part);
+    const glued = clean({ ...p, cuts: [{ ...c, hold: 'none' }] });
+    assert.equal(openings(glued).filter((o) => o.screw).length, 0);
+    assert.ok(!fasteners(glued, layout(glued)).some((x) => x.item.includes('spacer')));
+  }
 });
 
 test('the parts list has every holder with its screws, and the STL files are complete', () => {
