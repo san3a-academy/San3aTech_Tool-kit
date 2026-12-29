@@ -3,10 +3,11 @@ import * as THREE from 'three';
 import { OrbitControls } from './vendor/OrbitControls.js';
 import { PARTS, SCREWS } from './boards.js';
 import { seat } from './geometry.js';
-import { boardModel, componentModel } from './models.js';
+import { holderOf, onOneBed } from './holders.js';
+import { boardModel, componentModel, holderScrews } from './models.js';
 import { routes } from './wiring.js';
 
-const COLORS = { box: 0xEADFE2, wood: 0xE3C08F, woodEnd: 0xC99B62, lid: 0xCF2027, pick: 0x781629 };
+const COLORS = { box: 0xEADFE2, wood: 0xE3C08F, woodEnd: 0xC99B62, lid: 0xCF2027, pick: 0x781629, holder: 0x2F8F9D };
 
 const thick = (d, face) => ({ lid: d.lidT, floor: d.floor }[face] ?? d.wall);
 
@@ -75,11 +76,17 @@ export class Viewer {
     this.handles = [];
     const print = this.view === 'print';
     this.shift = {};
-    for (const part of this.result.parts) {
+    for (const part of print && d.laser ? [] : this.result.parts) {
       const mesh = solid(print && part.print ? part.print : part.mesh, d.laser ? COLORS.wood : COLORS[part.id] ?? COLORS.lid, d.laser && COLORS.woodEnd, part.normal);
       if (this.view === 'open') mesh.position.set(...part.away);
       if (print && part.print) { mesh.position.y = d.size.y + 10; if (part.id === 'roof') mesh.position.set(d.size.x + 10, 0, 0); }
       this.shift[part.id] = this.view === 'open' ? part.away : [0, 0, 0];
+      this.world.add(mesh);
+    }
+    if (print && this.result.holders.length) {       // the holders lie in front of the box
+      const mesh = solid(onOneBed(this.result.holders), COLORS.holder), low = d.laser ? { x: 0, y: 0 } : new THREE.Box3().setFromObject(this.world).min;
+      const size = new THREE.Box3().setFromObject(mesh).max;
+      mesh.position.set(low.x, low.y - size.y - 10, 0);
       this.world.add(mesh);
     }
     if (this.showBoard && !print) this.world.add(this.#components(d));
@@ -107,8 +114,12 @@ export class Viewer {
   #components(d) {
     const g = new THREE.Group();
     this.p.cuts.forEach((c, i) => {
-      const s = seat(c, d), size = SCREWS[c.screw].size;
-      const m = this.#model([c.part, c.sx, c.sy, size, thick(d, c.face)].join(), () => componentModel(c, PARTS[c.part], thick(d, c.face), size));
+      const s = seat(c, d), size = SCREWS[c.screw].size, held = holderOf(this.p, c);
+      const m = this.#model([c.part, c.sx, c.sy, size, thick(d, c.face), held && [this.p.fit, this.p.shrink]].join(), () => {
+        const k = componentModel(c, PARTS[c.part], thick(d, c.face), size, held);
+        if (held) k.add(solid(this.result.holders.find((h) => h.index.includes(i)).mesh, COLORS.holder));
+        return k;
+      });
       if (!m) return;
       const right = V3(s.right), up = V3(s.up);
       const turn = new THREE.Matrix4().makeBasis(right, up, right.clone().cross(up));
@@ -124,7 +135,17 @@ export class Viewer {
 
   #board(d) {
     const { p } = this;
-    const g = this.#model(['board', p.board, p.l, p.w, p.t, d.holes, d.laser && [p.under, d.floor, p.screw]].join(), () => boardModel(p.board, p, d.ports, d.holes, d.laser && { under: p.under, floor: d.floor, size: SCREWS[p.screw].size }));
+    const holder = this.result.holders.find((h) => h.board);
+    const g = this.#model(['board', p.board, p.l, p.w, p.t, d.holes, d.laser && [p.under, d.floor, p.screw], !!holder].join(), () => {
+      const k = boardModel(p.board, p, d.ports, d.holes, d.laser && { under: p.under, floor: d.floor, size: SCREWS[p.screw].size });
+      if (holder) {
+        const under = new THREE.Group();
+        under.add(solid(holder.mesh, COLORS.holder), holderScrews(holder.spec, d.floor, -1));
+        under.position.z = -p.under;
+        k.add(under);
+      }
+      return k;
+    });
     g.position.set(d.bx, d.by, d.pcbZ);
     g.userData.kept = true;
     return g;
@@ -220,7 +241,7 @@ export class Viewer {
     const half = THREE.MathUtils.degToRad(this.camera.fov / 2);
     const tight = Math.min(half, Math.atan(Math.tan(half) * this.camera.aspect));
     this.controls.target.copy(ball.center);
-    this.camera.position.copy(ball.center).add(new THREE.Vector3(-0.75, -1, 0.75).normalize().multiplyScalar((this.result.layout.faces ? 1 : 0.86) * ball.radius / Math.sin(tight)));
+    this.camera.position.copy(ball.center).add(new THREE.Vector3(-0.75, -1, 0.75).normalize().multiplyScalar((this.view === 'print' ? 1.1 : this.result.layout.faces ? 1 : 0.86) * ball.radius / Math.sin(tight)));
     this.controls.update();
     this.framed = true;
     this.draw();

@@ -1,14 +1,15 @@
 // Page logic: keeps the settings, rebuilds the parts when something changes, and saves files.
 import Module from './vendor/manifold.js';
 import { BOARDS, EXAMPLES, PARTS, SCREWS } from './boards.js';
-import { LIMITS, NO_ROOM, boardSettings, build, check, clean, example, faceList, faceName, layout, makeRoom, openings, place, reshape, suggest } from './geometry.js';
+import { LIMITS, NO_ROOM, boardSettings, build, check, clean, example, faceList, faceName, footprint, layout, makeRoom, openings, place, reshape, suggest } from './geometry.js';
 import { ADD_LIMITS, MAX_ADD, isPlain } from './shapes.js';
 import { buildLaser, checkLaser, fillSheet, oneSheet, toDXF, toSVG } from './laser.js';
 import { BENCH_PARTS, fromBench, placeBench, readBench, waiting } from './bench.js';
 import { bom, fasteners, toCSV } from './bom.js';
 import { joints, partLabel, routes } from './wiring.js';
 import { toSCAD } from './scad.js';
-import { to3MF, toSTL, zip } from './export.js';
+import { stlBytes, to3MF, toSTL, zip } from './export.js';
+import { HOLDERS, holdChoices, onOneBed } from './holders.js';
 import { Viewer } from './viewer.js';
 
 const $ = (id) => document.getElementById(id);
@@ -28,6 +29,7 @@ function setView(next) {
   $('listView').hidden = view !== 'wires' && view !== 'bom';
   $('fitView').hidden = flat;
   $('tip').textContent = { sheet: 'Blue lines are holes and are cut first. Red lines are outlines and are cut last. Black is the part names, on the waste.',
+    print: 'How the parts lie on the bed of the 3D printer. Nothing here needs support.',
     wires: 'Every wire of the Bench project. The length is an estimate, with 4 cm extra so that the box can open.',
     bom: 'Everything this project needs. Save it as CSV to add prices in Google Sheets or Excel.' }[view] ?? 'Drag to turn, scroll or pinch to zoom. Drag a component to move it.';
   drawList();
@@ -214,7 +216,15 @@ $('example').addEventListener('change', (e) => {
   say('New design ready. Undo brings the old one back.');
 });
 $('labels').addEventListener('change', (e) => change({ labels: e.target.checked }));
-for (const id of SELECTS) $(id).addEventListener('change', (e) => { if (id === 'method' && viewer) viewer.framed = false; change({ [id]: e.target.value }); });
+for (const id of SELECTS) $(id).addEventListener('change', (e) => {
+  if (id === 'method' && viewer) viewer.framed = false;
+  const next = { [id]: e.target.value };
+  if (next.mount === 'cradle' && p.method === 'laser') next.under = Math.max(6, p.under);   // room for the nuts
+  change(next);
+});
+/** Printed holders for every component that has no holes for M3 screws. */
+const canHold = (c) => holdChoices(c.part).length > 0 && HOLDERS[c.part].standard !== false && c.hold !== 'printed';
+$('holdAll').addEventListener('click', () => { change(makeRoom(clean({ ...p, cuts: p.cuts.map((c) => (canHold(c) ? { ...c, hold: 'printed' } : c)) }))); say('Printed holders added. Undo takes them away.'); });
 $('tabs').addEventListener('change', (e) => change({ tabs: e.target.checked }));
 $('name').addEventListener('change', (e) => change({ name: e.target.value }));
 $('form').addEventListener('submit', (e) => e.preventDefault());
@@ -267,7 +277,16 @@ function drawCuts() {
     const what = part.fit ? 'Part' : 'Opening';
     if (part.shape !== 'none') field(part.shape === 'rect' ? `${what} width` : part.fit ? 'Part diameter' : 'Hole diameter', 'w', [1, 200]);
     if (part.shape === 'rect') field(`${what} height`, 'h', [1, 200]);
-    if (part.screw) {
+    if (HOLDERS[c.part]) {
+      const label = document.createElement('label'), how = document.createElement('select');
+      label.className = 'wide';
+      fill(how, holdChoices(c.part));
+      how.value = c.hold;
+      how.addEventListener('change', () => { selected = i; change(makeRoom(clean({ ...p, cuts: p.cuts.map((x, j) => (j === i ? { ...x, hold: how.value } : x)) }))); });
+      label.append('Hold it with', how);
+      grid.append(label);
+    }
+    if (part.screw && c.hold !== 'printed') {
       field('Screws apart, across', 'sx', [0, 200]);
       if (part.sy) field('Screws apart, up', 'sy', [0, 200]);
       const label = document.createElement('label'), screw = document.createElement('select');
@@ -278,6 +297,10 @@ function drawCuts() {
       grid.append(label);
     }
     el.append(head, grid);
+    if (part.holes) {
+      const [n, wide, sx, sy] = part.holes, apart = [sx, sy].filter(Boolean).join(' x '), tight = part.screw && c.hold !== 'printed' && SCREWS[c.screw].size > wide - 0.05;
+      el.append(make('p', { className: 'note', textContent: `Mounting hole${n > 1 ? 's' : ''} of the module: ${n} x ${wide} mm${apart ? `, ${apart} mm apart` : ''}.${tight ? ` ${c.screw} is tight there: widen the holes with a ${SCREWS[c.screw].size + 0.2} mm drill, or choose ${c.screw === 'M3' ? 'M2.5' : 'M2'}.` : ''}` }));
+    }
     el.addEventListener('pointerdown', () => select(i));
     el.addEventListener('focusin', () => select(i));
     return el;
@@ -298,7 +321,11 @@ function drawForm() {
   $('labels').checked = p.labels;
   const laser = p.method === 'laser';
   $('mountPosts').textContent = laser ? 'Screws and spacers' : 'Screw posts';
+  $('mountCradle').textContent = laser ? 'Printed holder (M3 screws)' : 'Click-in corners';
   $('mountCorners').textContent = laser ? 'Zip ties' : 'Click-in corners';
+  $('mountCradle').hidden = !laser && p.mount === 'corners';        // the same thing in a printed box
+  $('mountCorners').hidden = !laser && p.mount !== 'corners';
+  $('holdAll').hidden = !p.cuts.some(canHold);
   $('wallsTitle').textContent = laser ? 'Material and laser' : 'Lid and walls';
   $('name').value = p.name;
   $('boardNote').textContent = board.note;
@@ -328,7 +355,7 @@ function drawForm() {
   fill($('newFace'), faceOptions());
   if (faceList(p).some((f) => f.id === keepFace)) $('newFace').value = keepFace;
   drawShape();
-  if (view === (laser ? 'print' : 'sheet') || (view === 'wires' && !p.circuit)) setView('open');
+  if ((view === 'sheet' && !laser) || (view === 'wires' && !p.circuit)) setView('open');
   $('portNote').textContent = board.ports.length
     ? `Already open for this board: ${board.ports.map((q) => q.label).join(', ')}. Pick a component and a side. The page finds a free place and makes room for it.`
     : 'Pick a component and a side. The page finds a free place and makes room for it.';
@@ -414,7 +441,7 @@ $('fillSheet').addEventListener('click', () => {
 });
 
 // ---------- Building ----------
-const DOWNLOADS = ['dlCsv', 'dlAll', 'dlDxf', 'dlSvg', 'dlScad', 'dl3mf', 'dlBase', 'dlLid', 'dlRoof'];
+const DOWNLOADS = ['dlHold', 'dlCsv', 'dlAll', 'dlDxf', 'dlSvg', 'dlScad', 'dl3mf', 'dlBase', 'dlLid', 'dlRoof'];
 function rebuild(dragging = false) {
   if (!wasm) return;
   const laser = p.method === 'laser';
@@ -440,6 +467,10 @@ function rebuild(dragging = false) {
   }));
   for (const id of DOWNLOADS) $(id).disabled = !result;
   if (!result) return;
+  const holders = result.holders.length > 0;
+  document.querySelectorAll('.only-holders').forEach((el) => { el.hidden = !holders; });
+  document.querySelectorAll('.only-prints').forEach((el) => { el.hidden = laser && !holders; el.textContent = laser ? 'Holders' : 'Print layout'; });
+  if (view === 'print' && laser && !holders) setView('open');
   const d = result.layout, holes = openings(p, d);
   viewer.selected = selected;
   viewer.show({ p, result, holes });
@@ -460,6 +491,8 @@ function drawFacts() {
     d.laser ? ['Cutting', `${p.copies > 1 ? `${p.copies} boxes, ` : ''}${(result.sheet.length / 1000).toFixed(1)} m, uses ${result.sheet.count > 1 ? `${result.sheet.count} sheets, the last one ` : ''}${result.sheet.last.map(Math.ceil).join(' x ')} mm${result.sheet.count > 1 ? '' : ' of the sheet'} (${Math.round(result.sheet.share * 100)}% becomes parts)`]
       : ['Plastic', `up to ${Math.round(result.parts.reduce((t, x) => t + x.mesh.volume, 0) * PLA)} g PLA`]
   ];
+  const count = result.holders.reduce((t, h) => t + h.qty, 0), grams = result.holders.reduce((t, h) => t + h.qty * h.mesh.volume, 0) * PLA;
+  if (count) facts.push(['Holders', `${count} to print, about ${Math.ceil(grams)} g PLA`]);
   if (shopping().length) facts.push(['You need', shopping().join(', ')]);
   $('facts').replaceChildren(...facts.map(([k, v]) => {
     const row = document.createElement('div');
@@ -494,9 +527,10 @@ $('useSize').addEventListener('click', () => {
 
 /** What the component in the "add" list needs, before it is added. */
 function drawPreview() {
-  const id = $('newPart').value, part = PARTS[id], [w, h, depth] = part.body;
-  const next = p.cuts.length < 30 && place(p, id, $('newFace').value);
-  $('addNote').textContent = `Takes ${w} x ${h} mm${depth > 1 ? ` and ${depth} mm behind the panel` : ''}. ${next ? (inside(next) === inside(p) ? 'It fits in your box now.' : `The inside will become ${inside(next)}.`) : ''}`;
+  const id = $('newPart').value, next = p.cuts.length < 30 && place(p, id, $('newFace').value), added = next && next.cuts.at(-1);
+  const { bw, bh, depth } = footprint(next || p, added ? { ...added, turn: false } : { part: id }), [w, h] = [mm(bw), mm(bh)];
+  const own = added?.hold === 'printed' ? 'Comes with a 3D-printed holder for M3 screws. ' : '';
+  $('addNote').textContent = `${own}Takes ${w} x ${h} mm${depth > 1 ? ` and ${depth} mm behind the panel` : ''}. ${next ? (inside(next) === inside(p) ? 'It fits in your box now.' : `The inside will become ${inside(next)}.`) : ''}`;
 }
 $('newPart').addEventListener('change', drawPreview);
 $('newFace').addEventListener('change', drawPreview);
@@ -537,7 +571,7 @@ for (const b of document.querySelectorAll('[data-view]')) b.addEventListener('cl
 $('showBoard').addEventListener('change', (e) => { if (viewer) { viewer.showBoard = e.target.checked; viewer.show(); } });
 $('fitView').addEventListener('click', () => viewer?.fit());
 
-const fileName = () => p.name.trim().replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '') || 'enclosure';
+const fileName = (name = p.name) => name.trim().replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '') || 'enclosure';
 function save(blob, ending) {
   const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: fileName() + ending });
   a.click();
@@ -555,10 +589,14 @@ $('dlAll').addEventListener('click', () => {
     files[`${n}${end}.dxf`] = toDXF(one);
     files[`${n}${end}.svg`] = toSVG(one);
   }
+  // One file for each kind of holder. The number says how many one box needs.
+  for (const h of result.holders) files[`holders-3d-print/${fileName(h.name)}${h.qty > 1 ? `-x${h.qty}` : ''}.stl`] = stlBytes(h.print);
   save(zip({ ...files, [`${n}.scad`]: toSCAD(p, result), [`${n}-parts.csv`]: toCSV(bom(p, result), boxes()), 'design.json': JSON.stringify(p, null, 2), 'READ-ME.txt': guide() }), '.zip');
 });
 const partMesh = (id, key = 'mesh') => result.parts.find((x) => x.id === id)[key];
-$('dl3mf').addEventListener('click', () => save(to3MF(result.parts.map((x) => ({ name: x.name, mesh: x.print ?? x.mesh }))), '.3mf'));
+$('dl3mf').addEventListener('click', () => save(to3MF([...result.parts.map((x) => ({ name: x.name, mesh: x.print ?? x.mesh })),
+  ...result.holders.flatMap((h) => Array.from({ length: h.qty }, () => ({ name: h.name, mesh: h.print })))]), '.3mf'));
+$('dlHold').addEventListener('click', () => save(toSTL(onOneBed(result.holders)), '-holders.stl'));
 $('dlBase').addEventListener('click', () => save(toSTL(partMesh('box')), '-box.stl'));
 $('dlLid').addEventListener('click', () => save(toSTL(partMesh('lid', 'print')), '-lid.stl'));
 $('dlRoof').addEventListener('click', () => save(toSTL(partMesh('roof', 'print')), '-roof.stl'));
@@ -577,7 +615,10 @@ function guide() {
     'YOU NEED', `- ${BOARDS[p.board].name}`, ...cuts, ...shopping().map((x) => `- ${x}`), '- The full list for all boxes is in the CSV file', '', ...wires,
     'CUTTING', '1. Cut a small test joint on scrap first. Change the clearance on the page if it is too tight or too loose.',
     '2. Cut CUT_INSIDE (blue), then CUT_OUTSIDE (red). NAMES (black) is on the waste: engrave it or skip it.', '',
-    'PUTTING IT TOGETHER', '1. Fix the board to the floor panel.', '2. Fix each component to its panel.',
+    ...(result.holders.length ? ['HOLDERS (3D PRINT)', ...result.holders.map((h) => `- ${h.name}: ${h.qty}`), 'PLA, 0.2 mm layers, 3 walls, no support. They already lie the right way up.',
+      'If solder on the front of a module keeps it off the panel, cut it shorter.', 'Print one first and try it. Too tight: raise "Extra for 3D-printed holes" on the page. Too loose: lower it.', 'The holes are drawn 4 mm wide, because printed holes come out smaller. M3 screws go through from outside, and the nuts go in the pockets.', ''] : []),
+    'PUTTING IT TOGETHER', result.holders.some((h) => h.board) ? '1. Put the nuts in the board holder, screw it to the floor panel and click the board in.' : '1. Fix the board to the floor panel.',
+    '2. Fix each component to its panel. A component with a printed holder goes in its opening first. The holder then presses it on from behind.',
     d.faces ? '3. Stand the walls in the floor one after the other, in the order of the names. Use wood glue and tape: these corners do not hold by themselves.'
       : '3. Join the front and back to the floor, then add the left and right walls.', '4. Connect the wires and test the project.',
     '5. Press the lid on. Do not glue the lid.', ...(d.roofH ? ['6. Glue the roof panels to each other and then to the lid. The tip stays open.'] : []), '', 'Open design.json on the page to change the design again.', ''

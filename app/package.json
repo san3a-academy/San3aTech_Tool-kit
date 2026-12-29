@@ -9,7 +9,7 @@
     "build:pcb": "node scripts/build-pcb-kit.mjs",
     "lint": "eslint .",
     "build:bench-reader": "node scripts/build-bench-reader.mjs",
-    "test:enclosure": "node --test scripts/test-enclosure.mjs scripts/test-enclosure-shapes.mjs scripts/test-enclosure-bench.mjs",
+    "test:enclosure": "node --test scripts/test-enclosure.mjs scripts/test-enclosure-shapes.mjs scripts/test-enclosure-bench.mjs scripts/test-enclosure-holders.mjs",
     "preview": "vite preview",
     "worker:dev": "npm run build && wrangler dev"
   },

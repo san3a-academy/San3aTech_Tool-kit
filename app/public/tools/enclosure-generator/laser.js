@@ -8,6 +8,7 @@
 //   kerf   width the laser burns away = outlines grow and holes shrink by half of it, only in the cut files
 // Polygons, pyramids and merged boxes get their panels from plates.js.
 import { LIMITS, layout, openings, toMesh, ventSlots } from './geometry.js';
+import { buildHolders } from './holders.js';
 import { nest, spin } from './nest.js';
 import { buildPlates } from './plates.js';
 import { isPlain } from './shapes.js';
@@ -36,7 +37,7 @@ export const PANELS = [
 
 /** Builds the six panels, the 3D parts and the cut sheet. */
 export function buildLaser(wasm, p) {
-  if (!isPlain(p)) return buildPlates(wasm, p, { fingers, arrange, area });
+  if (!isPlain(p)) { const r = buildPlates(wasm, p, { fingers, arrange, area }); return { ...r, holders: buildHolders(wasm, p, r.layout, toMesh) }; }
   const { CrossSection } = wasm;
   const d = layout(p);
   const T = p.sheet;
@@ -101,7 +102,7 @@ export function buildLaser(wasm, p) {
     panels.push({ id, name, w: box.w, h: box.h, contours, holes: mine });
   }
   bin.forEach((o) => o.delete());
-  return { layout: d, parts, panels, thinnest: thin, sheet: arrange(wasm, panels, p) };
+  return { layout: d, parts, panels, holders: buildHolders(wasm, p, d, toMesh), thinnest: thin, sheet: arrange(wasm, panels, p) };
 }
 
 const SPACE = 20;                                            // between two sheets in one drawing

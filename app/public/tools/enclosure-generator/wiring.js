@@ -2,6 +2,7 @@
 // No page code and no three.js here, so it can be tested with Node.
 import { PARTS } from './boards.js';
 import { layout, seat } from './geometry.js';
+import { holderOf, pushOf } from './holders.js';
 
 const row = (n, x, y, z, dx = 2.54, dy = 0) => Array.from({ length: n }, (_, i) => [x + i * dx, y + i * dy, z]);
 const pins = (names, points) => Object.fromEntries(names.split(' ').map((id, i) => [id, points[i]]));
@@ -34,10 +35,11 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 const middle = (list) => list.reduce((a, b) => add(a, b), [0, 0, 0]).map((x) => x / list.length);
 
 /** A pin of a placed component in box coordinates, and the way into the box. */
-function partPin(c, d, type, pin) {
+function partPin(p, c, d, type, pin) {
   const s = seat(c, d), out = cross(s.right, s.up), [r, u] = c.turn ? [s.up, s.right.map((x) => -x)] : [s.right, s.up];
-  const [x, y, z] = PINS[type]?.[pin] ?? [0, 0, 0];
-  return { at: add(add(add(s.at, r, x), u, y), out, z), way: PARTS[c.part].shape === 'none' ? out : out.map((n) => -n), move: c.face };
+  const [x, y, z0] = PINS[type]?.[pin] ?? [0, 0, 0], none = PARTS[c.part].shape === 'none';
+  const z = z0 - (none ? -1 : 1) * pushOf(holderOf(p, c), { lid: d.lidT, floor: d.floor }[c.face] ?? d.wall, c.part);
+  return { at: add(add(add(s.at, r, x), u, y), out, z), way: none ? out : out.map((n) => -n), move: c.face };
 }
 
 /** A pin of the main board. Bare boards have their pins below, expansion boards on top. */
@@ -70,7 +72,7 @@ export function routes(p, d = layout(p), shift = {}) {
   if (!circuit) return { wires: [], loose: [] };
   const type = new Map(circuit.parts.map((q) => [q.id, q.type])), cuts = new Map(p.cuts.filter((c) => c.ref).map((c) => [c.ref, c]));
   const known = circuit.board === p.board;
-  const fixed = (e) => (e.part === 'board' ? (known ? boardPin(p, d, e) : null) : cuts.has(e.part) ? partPin(cuts.get(e.part), d, type.get(e.part), e.pin) : null);
+  const fixed = (e) => (e.part === 'board' ? (known ? boardPin(p, d, e) : null) : cuts.has(e.part) ? partPin(p, cuts.get(e.part), d, type.get(e.part), e.pin) : null);
   const zone = d.span ?? { x: [0, d.X], y: [0, d.Y] };
   const keep = ([x, y, z]) => [Math.max(zone.x[0] + 1.5, Math.min(zone.x[1] - 1.5, x)), Math.max(zone.y[0] + 1.5, Math.min(zone.y[1] - 1.5, y)), Math.max(d.floor + 1.5, Math.min(d.H - 1.5, z))];
 

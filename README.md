@@ -166,6 +166,7 @@ Plain HTML and JavaScript in `app/public/tools/enclosure-generator/`, with no bu
 | `wiring.js` | The wires of a Bench project: their way through the box, their length, the wiring list. |
 | `bom.js` | The parts list (electronics, wires, screws, box) and its CSV file. |
 | `scad.js` | Writes the same laser-cut box as editable OpenSCAD code. |
+| `holders.js` | The 3D-printed holders for parts without holes for M3 screws: their sizes, shapes, screws and print layout. |
 | `models.js` | Realistic 3D models of the boards and components, built in code at real size. |
 | `viewer.js` | 3D preview and dragging. |
 | `export.js` | Writes STL, 3MF and ZIP files. |
@@ -177,12 +178,16 @@ One design object (saved as `design.json`) feeds all of them, so the 3D view and
 - **Add a component**: copy an entry in `PARTS`. `body` is the space it takes behind the panel, with plugs and wires. Then draw it in `COMPONENTS` in `models.js`, or leave out `solid` to show only its opening. A test checks that the model fits its space and its opening.
 - **Where the sizes come from**: the 3D view, part list and measured drawings of the San3a Academy Bench simulator, where it has the part. The models are redrawn here in code, so no Fritzing artwork is included.
 - **Defaults**: M3 screws and 0.2 mm tolerance (joints, lid, and every side of a component). A few parts start with smaller screws because their own holes are smaller: OLED, HC-SR501, SG90 (M2) and Raspberry Pi 4 (M2.5).
+- **Mounting holes**: `holes` in `BOARDS` are positions on the board. A hole that a part on the board covers goes in `covered` and gets no screw. `holes` in `PARTS` is what the module itself has: how many, diameter, distance apart.
+- **3D-printed holders**: `HOLDERS` in `holders.js` has three kinds. A `cap` presses a module on the panel from behind, a `cradle` clicks around a board on the floor, and `rails` hold a module that stands at a right angle to the panel. Each one has two M3 screws with nuts. Designs from before the holders keep their own screws or glue until someone changes `hold`.
+- **Holes in printed plastic**: they come out smaller than drawn. `SCREWS.print` is the drawn size in 3D prints (4 mm for M3), `SCREWS.clear` the size for the laser. `fit` is the room on every side of a component, and `shrink` is added to it in printed parts only.
+- **Not checked on real parts yet**: the holes of the 38-pin expansion board were measured from a photo (about 0.3 mm either way), and cheap modules differ between sellers. Print one holder and try it before you print a class set.
 - **Suggested size**: `suggest()` in `geometry.js` places the chosen components again in a box without extra room and keeps the smallest result.
 - **Shapes**: `shape`, `sides`, `taper` and `roof` in the design describe the main shape, and `add` holds up to four rectangles or polygons that are merged with it. Merged boxes have straight walls and a flat lid. Wall names: `a1`, `a2`... on the main shape, `b1`... on the first added shape. The ready-made choices are `PRESETS` in `app.js`.
 - **Joints that are not square**: a finger is only as long as the angle allows (see the top of `plates.js`), so small gaps stay visible on the outside and these boxes need glue. The tip of a laser-cut roof stays open.
 - **San3a Bench projects**: `BENCH_PARTS` in `bench.js` says which component each Bench part becomes and on which side it starts. `vendor/bench-reader.js` is the Bench's own code for reading circuits, compiled. When the Bench gets new boards or parts, make it again with `npm run build:bench-reader -- "/path/to/San3a-Academy-Benc"`, then run the tests: they name every part without a plan. The Bench can also open this page directly with its share code: `/tools/enclosure-generator/#share=...`.
 - **Cut sheet**: `nest.js` works on a 1 mm grid, tries several orders and quarter turns, and keeps the best result. The space between parts is never smaller than the setting. It does not know about wood grain.
-- **After any change** run `npm run test:enclosure` from `app/`. It builds every board as laser-cut and 3D-printed boxes and checks closed solids, fit, joints and the cut sheet. With [OpenSCAD](https://openscad.org) installed, it also renders the exported code and compares every panel.
+- **After any change** run `npm run test:enclosure` from `app/`. It builds every board as laser-cut and 3D-printed boxes and checks closed solids, fit, joints and the cut sheet. It also puts every holder around the 3D model of its component and checks that nothing overlaps and that the component cannot fall out. With [OpenSCAD](https://openscad.org) installed, it also renders the exported code and compares every panel.
 - The design and the last 100 undo steps are saved in the visitor's browser (`localStorage`: `san3a-enclosure`, `san3a-enclosure-past`), so a refresh loses nothing. A share link holds the design only. Nothing is uploaded.
 
 ---

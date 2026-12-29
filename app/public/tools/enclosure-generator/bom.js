@@ -3,6 +3,7 @@
 import { BENCH_PARTS } from './bench.js';
 import { BOARDS, PARTS } from './boards.js';
 import { openings } from './geometry.js';
+import { holderOf, screwLength } from './holders.js';
 import { joints, routes } from './wiring.js';
 
 const mm = (n) => Math.round(n * 10) / 10;
@@ -23,8 +24,13 @@ export function fasteners(p, d) {
     if (d.corners.length) { put(`M3 x ${Math.ceil((p.lid + 8) / 2) * 2} mm screws`, d.corners.length); if (p.fix === 'insert') put('M3 heat-set inserts', d.corners.length); }
     if (d.holes.length) put(`${p.screw} x ${p.under >= 6 ? 6 : 5} mm screws for the board`, d.holes.length);
   }
+  const m3 = {};                                      // screws of the printed holders, by length
+  const hold = (h, panel) => { const n = screwLength(h, panel); m3[n] = (m3[n] ?? 0) + h.ears.length; };
+  if (d.cradle) hold(d.cradle, d.floor);
+  p.cuts.forEach((c) => { const h = holderOf(p, c); if (h) hold(h, { lid: d.lidT, floor: d.floor }[c.face] ?? d.wall); });
+  for (const [size, n] of Object.entries(m3)) put(`M3 x ${size} mm screws with nuts for the printed holders`, n);
   const small = {};                                   // screws that hold the components
-  p.cuts.forEach((c) => { const n = openings({ ...p, cuts: [c] }, d).filter((o) => o.screw).length; if (n) small[c.screw] = (small[c.screw] || 0) + n; });
+  p.cuts.forEach((c) => { const n = openings({ ...p, cuts: [c] }, d).filter((o) => o.screw === 'own').length; if (n) small[c.screw] = (small[c.screw] || 0) + n; });
   for (const [size, n] of Object.entries(small)) put(`${size} screws with nuts for the components`, n);
   return list;
 }
@@ -63,6 +69,7 @@ export function bom(p, result) {
     for (const k of kinds) put(B, `Panel ${k.name.toLowerCase()}`, `${k.size}, ${mm(p.sheet)} mm sheet`);
     put(B, `Sheet ${p.sheetW} x ${p.sheetH} x ${mm(p.sheet)} mm`, `plywood or acrylic, ${Math.round(result.sheet.share * 100)}% of the used area becomes parts`, result.sheet.count, { all: true });
   } else for (const q of result.parts) put(B, q.name, `3D print, up to ${Math.round(q.mesh.volume * PLA)} g PLA`);
+  for (const h of result.holders) put(B, h.name, `3D print, about ${Math.max(1, Math.round(h.mesh.volume * PLA))} g PLA each`, h.qty);
   return rows;
 }
 

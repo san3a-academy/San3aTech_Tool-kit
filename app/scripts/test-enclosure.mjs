@@ -89,9 +89,10 @@ test('every ready-made part opens a hole on every face', () => {
     const q = design({ ...p, cuts: [cut] });
     const r = build(wasm, q);
     const [now, before] = face === 'lid' ? [r.lid, plain.lid] : [r.base, plain.base];
-    const { screw, shape, fit } = PARTS[part], room = fit ? 2 * q.fit : 0, W = cut.w + room;
-    const screws = screw ? (cut.sy ? 4 : 2) * Math.PI * SCREWS[screw].clear ** 2 / 4 : 0;
-    const area = screws + { rect: W * (cut.h + room), round: Math.PI * W ** 2 / 4, pair: Math.PI * W ** 2 / 2, none: 0 }[shape];
+    const { screw, shape, fit } = PARTS[part], room = fit ? 2 * (q.fit + q.shrink) : 0, W = cut.w + room;
+    const screws = screw ? (cut.sy ? 4 : 2) * Math.PI * SCREWS[screw].print ** 2 / 4 : 0;
+    const extra = (PARTS[part].extra ?? []).reduce((t, [, , a, b]) => t + (a + 2 * q.shrink) * (b + 2 * q.shrink), 0);
+    const area = screws + extra + { rect: W * (cut.h + room), round: Math.PI * W ** 2 / 4, pair: Math.PI * W ** 2 / 2, none: 0 }[shape];
     const removed = (before.volume - now.volume) / 2;     // walls and lid are 2 mm thick
     assert.ok(Math.abs(removed - area) <= area * 0.05 + 1e-6, `${part} on ${face}: removed ${removed}, expected ${area}`);
     assert.deepEqual(check(q), [], `${part} on ${face}`);
@@ -99,8 +100,8 @@ test('every ready-made part opens a hole on every face', () => {
 });
 
 test('M3 screws and 0.2 mm tolerance are the defaults', () => {
-  assert.deepEqual([DEFAULTS.screw, DEFAULTS.play, DEFAULTS.tol, DEFAULTS.fit], ['M3', 0.2, 0.2, 0.2]);
-  for (const s of Object.values(SCREWS)) assert.ok(Math.abs(s.clear - s.size - 2 * 0.2) < 1e-9);
+  assert.deepEqual([DEFAULTS.screw, DEFAULTS.play, DEFAULTS.tol, DEFAULTS.fit, DEFAULTS.shrink], ['M3', 0.2, 0.2, 0.2, 0.2]);
+  for (const s of Object.values(SCREWS)) assert.ok(Math.abs(s.clear - s.size - 2 * 0.2) < 1e-9 && s.print === s.size + 1);
   assert.ok(check(clean({ ...boardSettings('pi4'), screw: 'M3' })).some((m) => m.text.includes('do not go through')), 'a screw that is too big is reported');
   for (const b of Object.keys(BOARDS)) assert.deepEqual(check(clean(boardSettings(b))).filter((m) => m.level === 'bad'), [], b);
 });

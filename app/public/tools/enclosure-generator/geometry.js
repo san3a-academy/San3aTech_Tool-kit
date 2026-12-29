@@ -6,6 +6,7 @@
 //
 // Polygons, pyramids and merged shapes are worked out in shapes.js. Their layout has `faces`; a plain box has none.
 import { BOARDS, EXAMPLES, PARTS, SCREWS } from './boards.js';
+import { HOLDERS, boardSpec, buildHolders, cornerPosts, gripOf, holderOf, plan, pushOf } from './holders.js';
 import { ADD_LIMITS, MAX_ADD, SHAPES, SHAPE_LIMITS, boxInside, boxWall, boxesHit, isPlain, offsetPoly, outlineAt, point, rectInside, shapeLayout, sideDir, wallTowards } from './shapes.js';
 
 const RIM = 1.5;   // thickness of the lid's inner rim
@@ -23,23 +24,24 @@ export const DEFAULTS = {
   method: 'laser',                                // 'laser' (flat panels) or 'print' (3D printer)
   sheet: 3, play: 0.2, kerf: 0.15,                // laser: material thickness, joint clearance, laser cut width
   fit: 0.2,                                       // room on every side of a component in its opening
+  shrink: 0.2,                                    // 3D print: how much smaller a hole comes out, on every side
   sheetW: 600, sheetH: 400, labels: true,         // laser: size of the material, part names on the sheet
   copies: 1, gap: 2,                              // laser: how many boxes to cut, space between parts
   l: 63.5, w: 25.4, t: 1.6, top: 6, under: 10,   // board size, or inside size for an empty box
   inside: 30,                                     // inside height, empty box only
-  mount: 'corners', screw: 'M3', holeL: 62, holeW: 42,
+  mount: 'cradle', screw: 'M3', holeL: 62, holeW: 42,
   roomLeft: 0, roomRight: 0, roomFront: 0, roomBack: 0, roomTop: 0,
   wall: 2, floor: 2, lid: 2, radius: 3, tol: 0.2,
   close: 'screws', fix: 'pilot',
   vents: 'none', tabs: false,
   circuit: null,                                  // a Bench project, see toCircuit() in bench.js
-  cuts: []                                        // [{part, face, x, z, w, h, sx, sy, screw, turn, ref}]. ref: id of the Bench part
+  cuts: []                                        // [{part, face, x, z, w, h, sx, sy, screw, turn, hold, ref}]. hold: 'printed', 'own' or 'none', see holders.js. ref: id of the Bench part
 };
 
 // [min, max] for every number, used by the form and when a shared link is opened.
 export const LIMITS = {
   ...SHAPE_LIMITS,
-  l: [10, 300], w: [10, 300], sheet: [1.5, 12], play: [0, 0.6], fit: [0, 1], kerf: [0, 0.6], sheetW: [100, 2000], sheetH: [100, 2000], copies: [1, 60], gap: [0.5, 20],
+  l: [10, 300], w: [10, 300], sheet: [1.5, 12], play: [0, 0.6], fit: [0, 1], shrink: [0, 0.5], kerf: [0, 0.6], sheetW: [100, 2000], sheetH: [100, 2000], copies: [1, 60], gap: [0.5, 20],
   t: [0.6, 15], top: [2, 120], under: [0, 60], inside: [8, 200],
   holeL: [4, 295], holeW: [4, 295],
   roomLeft: [0, 150], roomRight: [0, 150], roomFront: [0, 150], roomBack: [0, 150], roomTop: [0, 150],
@@ -49,7 +51,7 @@ const CUT_LIMITS = { x: [-200, 200], z: [-200, 200], w: [1, 200], h: [1, 200], s
 const CHOICES = {
   shape: SHAPES,
   method: ['laser', 'print'],
-  mount: ['posts', 'corners', 'none'], screw: Object.keys(SCREWS), close: ['screws', 'snap'],
+  mount: ['posts', 'cradle', 'corners', 'none'], screw: Object.keys(SCREWS), close: ['screws', 'snap'],
   fix: ['pilot', 'insert'], vents: ['none', 'lid', 'sides', 'both'], board: Object.keys(BOARDS)
 };
 
@@ -85,6 +87,8 @@ export function clean(input) {
       w: clamp(c.w, CUT_LIMITS.w, PARTS[c.part].w), h: clamp(c.h, CUT_LIMITS.h, PARTS[c.part].h),
       sx: clamp(c.sx, CUT_LIMITS.sx, PARTS[c.part].sx || 0), sy: clamp(c.sy, CUT_LIMITS.sy, PARTS[c.part].sy || 0),
       screw: Object.hasOwn(SCREWS, c.screw) ? c.screw : PARTS[c.part].screw || 'M3', turn: c.turn === true,
+      // Designs from before the printed holders keep their own screws or glue
+      ...(HOLDERS[c.part] ? { hold: c.hold === 'printed' ? 'printed' : PARTS[c.part].screw ? 'own' : 'none' } : {}),
       ...(out.circuit?.parts.some((q) => q.id === c.ref) ? { ref: c.ref } : {})
     }));
   // Wall names differ between a plain box (front, left...) and the other shapes (a1, a2, b1...)
@@ -167,8 +171,9 @@ function boxLayout(p) {
   const [wall, floor, lidT] = laser ? [p.sheet, p.sheet, p.sheet] : [p.wall, p.floor, p.lid];
   const screwed = !laser && p.close === 'screws';
   const ports = hasBoard ? board.ports : [];
-  // A laser-cut floor cannot have click-in corners, so those boards get slots for zip ties.
-  const mount = !hasBoard ? 'none' : laser && p.mount === 'corners' ? 'ties' : p.mount;
+  // Boards without holes for screws sit in four click-in corners. A printed box has them built in. On a laser-cut
+  // floor they are a separate printed holder, or the board is held with zip ties.
+  const mount = !hasBoard ? 'none' : laser && p.mount === 'corners' ? 'ties' : !laser && p.mount === 'cradle' ? 'corners' : p.mount;
   const over = Object.fromEntries(SIDES.map((s) => [s, Math.max(0, hasBoard && board.overhang?.[s] || 0, ...ports.filter((q) => q.side === s).map((q) => q.over))]));
 
   // Lid screw columns sit on the outer corners, so they take almost no room inside.
@@ -186,7 +191,7 @@ function boxLayout(p) {
   if (!laser && inR > rim) gap = Math.max(gap, inR - (inR - rim) / Math.SQRT2);   // a round corner must not touch the board
   const room = { left: p.roomLeft, right: p.roomRight, front: p.roomFront, back: p.roomBack };
   const g = {};
-  for (const s of SIDES) g[s] = (hasBoard ? Math.max(gap, over[s] + 0.5, mount === 'ties' && (s === 'front' || s === 'back') ? 4 : 0) : 0) + room[s];
+  for (const s of SIDES) g[s] = (hasBoard ? Math.max(gap, over[s] + 0.5, { ties: [0, 4], cradle: [1.7, 2.2] }[mount]?.[+(s === 'front' || s === 'back')] ?? 0) : 0) + room[s];
 
   const X = p.l + g.left + g.right;
   const Y = p.w + g.front + g.back;
@@ -195,16 +200,19 @@ function boxLayout(p) {
   const tallest = Math.max(p.top, ...ports.map((q) => q.z + q.h / 2));
   const H = hasBoard ? pcbTop + tallest + 1.5 + p.roomTop : floor + p.inside;   // where the lid starts
 
-  let holes = [];
+  let holes = [], rests = [];
   if (mount === 'posts') {
-    if (Array.isArray(board.holes) && board.holes.length) holes = board.holes;
+    if (Array.isArray(board.holes) && board.holes.length) {
+      holes = board.holes.filter((_, i) => !board.covered?.includes(i));
+      rests = board.holes.filter((_, i) => board.covered?.includes(i));      // the board only lies on these
+    }
     else {
       const dx = (p.l - p.holeL) / 2, dy = (p.w - p.holeW) / 2;
       holes = [[dx, dy], [p.l - dx, dy], [p.l - dx, p.w - dy], [dx, p.w - dy]];
     }
   }
   return {
-    board, hasBoard, laser, wall, floor, lidT, ports, mount, g, room, X, Y, H, pcbZ, pcbTop, bx: g.left, by: g.front, holes, ear, outR, inR,
+    board, hasBoard, laser, wall, floor, lidT, ports, mount, g, room, X, Y, H, pcbZ, pcbTop, bx: g.left, by: g.front, holes, rests, cradle: mount === 'cradle' ? plan(boardSpec(p), p) : null, ear, outR, inR,
     corners: screwed ? [[-wall, -wall], [X + wall, -wall], [X + wall, Y + wall], [-wall, Y + wall]] : [],
     faceW: { front: X, back: X, left: Y, right: Y, lid: X, floor: X },
     // Full size, with screw columns and wall tabs
@@ -226,18 +234,21 @@ export function openings(p, d = layout(p)) {
   }
   p.cuts.forEach((c, i) => {
     const part = PARTS[c.part];
-    const [u, v] = centre(c, d), to = frame(c), room = part.fit ? 2 * p.fit : 0;
+    const [u, v] = centre(c, d), to = frame(c), held = holderOf(p, c), extra = d.laser ? 0 : p.shrink;
+    const room = part.fit ? 2 * (p.fit + extra) : 0, clear = d.laser ? 'clear' : 'print';
     const add = (dx, dy, w, h, shape, screw) => {
       const [du, dv] = to(dx, dy);
       list.push({ face: c.face, u: u + du, v: v + dv, w: c.turn ? h : w, h: c.turn ? w : h, shape, screw, from: 'cut', index: i, label: part.name });
     };
-    const w = c.w + room, h = c.h + room;
+    const w = held?.panel ? held.panel[0] + 2 * extra : c.w + room, h = held?.panel ? held.panel[1] + 2 * extra : c.h + room;
+    if (held) for (const [x, y] of held.ears) add(x, y, SCREWS.M3[clear], SCREWS.M3[clear], 'round', 'holder');
     if (part.shape === 'pair') for (const s of [-1, 1]) add(s * part.gap / 2, 0, w, w, 'round');
     else if (part.shape === 'round') add(0, 0, w, w, 'round');
     else if (part.shape === 'rect') add(0, 0, w, h, 'rect');
-    if (part.screw && (c.sx || c.sy)) {
-      const [ox, oy] = part.shift || [0, 0], clear = SCREWS[c.screw].clear;
-      for (const a of c.sx ? [-1, 1] : [0]) for (const b of c.sy ? [-1, 1] : [0]) add(ox + a * c.sx / 2, oy + b * c.sy / 2, clear, clear, 'round', true);
+    for (const [x, y, wide, high] of part.extra ?? []) add(x, y, wide + 2 * extra, high + 2 * extra, 'rect', 'extra');
+    if (!held && part.screw && (c.sx || c.sy)) {
+      const [ox, oy] = part.shift || [0, 0], hole = SCREWS[c.screw][clear];
+      for (const a of c.sx ? [-1, 1] : [0]) for (const b of c.sy ? [-1, 1] : [0]) add(ox + a * c.sx / 2, oy + b * c.sy / 2, hole, hole, 'round', 'own');
     }
   });
   if (d.mount === 'ties') {                                  // two pairs of slots beside the board
@@ -246,8 +257,10 @@ export function openings(p, d = layout(p)) {
     }
   }
   if (d.laser && d.mount === 'posts') {
-    for (const [x, y] of d.holes) list.push({ face: 'floor', u: d.bx + x, v: d.by + y, w: SCREWS[p.screw].clear, h: SCREWS[p.screw].clear, shape: 'round', from: 'board', label: 'the board screws' });
+    const size = SCREWS[p.screw].clear + (d.board.slack ?? 0);
+    for (const [x, y] of d.holes) list.push({ face: 'floor', u: d.bx + x, v: d.by + y, w: size, h: size, shape: 'round', from: 'board', label: 'the board screws' });
   }
+  if (d.cradle) for (const [x, y] of d.cradle.ears) list.push({ face: 'floor', u: d.bx + p.l / 2 + x, v: d.by + p.w / 2 + y, w: SCREWS.M3.clear, h: SCREWS.M3.clear, shape: 'round', from: 'board', label: 'the board holder' });
   return list;
 }
 
@@ -268,11 +281,18 @@ export function frame(c) {
 }
 export const mirrored = (c) => ['back', 'left', 'floor'].includes(c.face) !== (PARTS[c.part].shape === 'none');
 
-/** Middle and size, on its face, of the space a component takes. */
-function footprint(c) {
-  const { body: [w, h], off = [0, 0] } = PARTS[c.part];
-  const [ou, ov] = frame(c)(...off);
-  return { ou, ov, bw: c.turn ? h : w, bh: c.turn ? w : h };
+/** Middle and size, on its face, of the space a component takes together with its holder, and how deep it is. */
+export function footprint(p, c) {
+  let { body: [w, h, depth], off: [x, y] = [0, 0] } = PARTS[c.part];
+  const held = holderOf(p, c);
+  if (held) {
+    const mix = (a, wa, b, wb) => { const lo = Math.min(a - wa / 2, b - wb / 2), hi = Math.max(a + wa / 2, b + wb / 2); return [(lo + hi) / 2, hi - lo]; };
+    [x, w] = mix(x, w, held.ox, held.size[0]);
+    [y, h] = mix(y, h, held.oy, held.size[1]);
+    depth = Math.ceil(Math.max(depth + pushOf(held, p.method === 'laser' ? p.sheet : { lid: p.lid, floor: p.floor }[c.face] ?? p.wall, c.part), held.depth));
+  }
+  const [ou, ov] = frame(c)(x, y);
+  return { ou, ov, bw: c.turn ? h : w, bh: c.turn ? w : h, depth };
 }
 
 /** Where a component sits: its middle on the inner face of the panel, and whether it is turned or mirrored. */
@@ -288,7 +308,7 @@ export function seat(c, d) {
 /** The space each component takes inside the box: {index, face, min: [x, y, z], max: [x, y, z]}. */
 export function bodies(p, d = layout(p)) {
   return p.cuts.map((c, index) => {
-    const depth = PARTS[c.part].body[2], { ou, ov, bw, bh } = footprint(c);
+    const { ou, ov, bw, bh, depth } = footprint(p, c);
     const [cu, cv] = centre(c, d), u = cu + ou, v = cv + ov;
     const a = [u - bw / 2, u + bw / 2], b = [v - bh / 2, v + bh / 2];
     if (d.faces) {
@@ -403,14 +423,26 @@ export function makeRoom(p) {
   return p;
 }
 
-/** Adds a component in the nearest free place on a face, making the box bigger if needed. */
+/**
+ * Adds a component in the nearest free place on a face, making the box bigger if needed. A small wall can be too
+ * narrow for a printed holder: then the component goes in without one.
+ */
 export function place(p, part, face, wantX = 0, extra = {}) {
+  const q = placeOne(p, part, face, wantX, extra);
+  if (extra.hold || !asNew(part, face).hold) return q;
+  const wrong = (r) => check(r, Infinity).some((m) => m.level === 'bad' || m.fix);
+  if (!wrong(q)) return q;
+  const bare = placeOne(p, part, face, wantX, { ...extra, hold: 'none' });      // clean() makes it 'own' if it has screws
+  return wrong(bare) ? q : bare;
+}
+
+function placeOne(p, part, face, wantX, extra) {
   if (!isPlain(p)) return placeShape(p, part, face, wantX, extra);
   // First look for a place where nothing collides inside the box. If there is none, only the face has to be free.
   const tries = [tryPlace(p, part, face, wantX, extra, true, 14)];
   if (isFlat(face)) {                               // or make the box tall enough for lid and floor parts above each other
     const d = layout(p), other = Math.max(0, ...bodies(p, d).filter((b) => isFlat(b.face) && b.face !== face).map((b) => b.depth));
-    const more = Math.ceil(other + PARTS[part].body[2] + 1 - (d.H - d.floor));
+    const more = Math.ceil(other + footprint(p, asNew(part, face, extra)).depth + 1 - (d.H - d.floor));
     if (other && more > 0) { const k = d.hasBoard ? 'roomTop' : 'inside'; tries.push(tryPlace(clean({ ...p, [k]: p[k] + more }), part, face, wantX, extra, true, 14)); }
   }
   // Something on the lid and something on a wall may need more height to pass each other
@@ -420,10 +452,15 @@ export function place(p, part, face, wantX = 0, extra = {}) {
   return tries.filter(Boolean).sort((a, b) => cost(a) - cost(b))[0] || tryPlace(p, part, face, wantX, extra, false, 40);
 }
 
+/** A component as it is added to a design: with a printed holder if it has no holes for M3 screws. */
+function asNew(part, face, extra = {}, x = 0) {
+  const { w, h, sx = 0, sy = 0 } = PARTS[part];
+  return { w, h, sx, sy, ...(HOLDERS[part] && HOLDERS[part].standard !== false ? { hold: 'printed' } : {}), ...extra, part, face, x, z: 0 };
+}
+
 function tryPlace(p, part, face, wantX, extra, strict, turns) {
-  const info = PARTS[part];
-  const cut = { w: info.w, h: info.h, sx: info.sx || 0, sy: info.sy || 0, ...extra, part, face, x: wantX, z: 0 };
-  const { ou, ov, bw, bh } = footprint(cut);
+  const cut = asNew(part, face, extra, wantX);
+  const { ou, ov, bw, bh } = footprint(p, cut);
   p = { ...p };
   for (let turn = 0; turn < turns; turn++) {
     const d = layout(p), len = d.faceW[face], flat = isFlat(face);
@@ -463,14 +500,13 @@ function placeShape(p, part, face, wantX, extra) {
   if (p.board !== 'none' && !isFlat(face)) tries.push(searchFace(p, part, face, wantX, extra, true));
   const cost = (t) => { const s = layout(t.p).size; return s.x * s.y * s.z * (t.clear ? 1 : 100); };
   const found = tries.filter(Boolean).sort((a, b) => cost(a) - cost(b))[0];
-  return found?.p ?? clean({ ...p, cuts: [...p.cuts, { w: PARTS[part].w, h: PARTS[part].h, ...extra, part, face, x: wantX, z: isFlat(face) ? 0 : 20 }] });
+  return found?.p ?? clean({ ...p, cuts: [...p.cuts, { ...asNew(part, face, extra, wantX), z: isFlat(face) ? 0 : 20 }] });
 }
 
 function searchFace(p, part, face, wantX, extra, above) {
-  const info = PARTS[part];
-  const cut = { w: info.w, h: info.h, sx: info.sx || 0, sy: info.sy || 0, ...extra, part, face, x: wantX, z: 0 };
-  const { ou, ov, bw, bh } = footprint(cut), flat = isFlat(face);
-  const half = (n) => Math.round(n * 2) / 2, depth = info.body[2];
+  const cut = asNew(part, face, extra, wantX);
+  const { ou, ov, bw, bh, depth } = footprint(p, cut), flat = isFlat(face);
+  const half = (n) => Math.round(n * 2) / 2;
   let q = { ...p, cuts: [...p.cuts] }, spare = null;
   for (let turn = 0; turn < 30; turn++) {
     const d = layout(q), f = d.faces[face];
@@ -509,7 +545,7 @@ function searchFace(p, part, face, wantX, extra, above) {
 /** A complete starting design. Keeps the maker's own machine settings from `current`. */
 export function example(id, current = {}) {
   const e = EXAMPLES[id];
-  const machine = Object.fromEntries(['method', 'sheet', 'play', 'kerf', 'fit', 'sheetW', 'sheetH', 'labels', 'copies', 'gap'].filter((k) => k in current).map((k) => [k, current[k]]));
+  const machine = Object.fromEntries(['method', 'sheet', 'play', 'kerf', 'fit', 'shrink', 'sheetW', 'sheetH', 'labels', 'copies', 'gap'].filter((k) => k in current).map((k) => [k, current[k]]));
   let p = clean({ ...boardSettings(e.board), ...machine, ...e.shape, name: id });
   for (const [part, face, x, turn = false] of e.add) p = place(p, part, face, x, { turn });
   return { ...(suggest(p) ?? p) };
@@ -526,7 +562,7 @@ export function suggest(p, turns = 4) {
   const cost = (q) => { const o = layout(q).size; return Math.round(o.x * o.y * o.z / 100); };
   const good = (q) => q.cuts.length === p.cuts.length && !check(q, Infinity).some((m) => m.level === 'bad' || m.fix || m.crash);
   const list = [clean(makeRoom(start))];                                  // everything stays where it is
-  const area = (i) => { const [w, h] = PARTS[p.cuts[i].part].body; return w * h; };
+  const area = (i) => { const { bw, bh } = footprint(p, p.cuts[i]); return bw * bh; };
   const order = p.cuts.map((_, i) => i);
   for (const queue of [order, [...order].sort((a, b) => area(b) - area(a))]) {
     let q = { ...start, cuts: [] };
@@ -609,6 +645,7 @@ function checkShape(p, bed) {
   }
   const small = Math.min(...d.topPoly.map((a, i) => { const b = d.topPoly[(i + 1) % d.topPoly.length]; return Math.hypot(a[0] - b[0], a[1] - b[1]); }));
   if (small < 12) out.push({ level: small < 5 * d.floor && d.laser ? 'bad' : 'warn', text: `The shortest wall is ${Math.round(small)} mm wide at the top. That is too small for good joints. Use fewer sides, less slope or a bigger box.` });
+  if (d.cradle && p.under < 5.5) out.push({ level: 'bad', text: 'The printed holder and its nuts need at least 6 mm below the board.' });
   if (d.mount === 'posts' && d.board.hole && SCREWS[p.screw].size > d.board.hole + 0.05) out.push({ level: 'bad', text: `${p.screw} screws do not go through the ${d.board.hole} mm holes of this board. Choose a smaller board screw.` });
   if (!d.laser && Math.max(d.size.x, d.size.y, d.size.z) > bed) out.push({ level: 'warn', text: `The box is longer than ${bed} mm. Check that it fits your printer.` });
   return [...new Map(out.map((m) => [m.text, m])).values()];
@@ -653,6 +690,7 @@ export function check(p, bed = 220) {
   if (d.holes.length && p.board === 'custom' && (p.holeL > p.l - 3 || p.holeW > p.w - 3)) {
     out.push({ level: 'bad', text: 'The hole spacing is wider than the board.' });
   }
+  if (d.cradle && p.under < 5.5) out.push({ level: 'bad', text: 'The printed holder and its nuts need at least 6 mm below the board.' });
   if (d.mount === 'posts' && d.board.hole && SCREWS[p.screw].size > d.board.hole + 0.05) {
     out.push({ level: 'bad', text: `${p.screw} screws do not go through the ${d.board.hole} mm holes of this board. Choose a smaller board screw.` });
   }
@@ -748,8 +786,9 @@ export function build(wasm, p) {
       solids.push(cyl(x, y, p.floor - 0.1, d.pcbZ, pilot / 2 + 1.7));
       drills.push(cyl(x, y, p.floor, d.pcbZ + 1, pilot / 2));
     }
+    for (const [x, y] of d.rests) solids.push(cyl(d.bx + x, d.by + y, p.floor - 0.1, d.pcbZ, pilot / 2 + 1.7));
   }
-  if (d.mount === 'corners') solids.push(...cornerHolders());
+  if (d.mount === 'corners') solids.push(...cornerPosts(wasm, k, { x: d.bx, y: d.by, l: p.l, w: p.w, from: p.floor - 0.1, z: d.pcbZ, t: p.t, along: gripOf(p) }));
 
   /** Straight or leaning walls, with screw columns that hang under the lid and need no support. */
   function shapeShell() {
@@ -772,28 +811,6 @@ export function build(wasm, p) {
       solids.push(k(up(rect2(-9, out - 1, 18, 15, 4), 0, 3).transform(turn)));
       drills.push(k(cyl(0, out + 8, -1, 4, 2.25).transform(turn)));
     }
-  }
-
-  // Four posts that the board rests on. A small bump on each side lip clicks over the board edge.
-  function cornerHolders() {
-    const fit = 0.25, lip = 1.75, pad = 2.2, along = Math.min(6, p.w / 3);
-    const top = d.pcbTop + 1.7;
-    const list = [];
-    const space = box(d.bx - fit, d.by - fit, d.pcbZ, d.bx + p.l + fit, d.by + p.w + fit, top + 1);
-    for (const ex of [0, 1]) for (const ey of [0, 1]) {
-      const sx = ex ? -1 : 1, sy = ey ? -1 : 1;
-      const cx = d.bx + ex * p.l, cy = d.by + ey * p.w;
-      const span = (c, s, a, b) => [Math.min(c + s * a, c + s * b), Math.max(c + s * a, c + s * b)];
-      const [x0, x1] = span(cx, sx, -lip, pad);
-      const [y0, y1] = span(cy, sy, -lip, along);
-      const post = k(box(x0, y0, p.floor - 0.1, x1, y1, top).subtract(space));
-      // Bump: a wedge along x on the side lip, 0.4 mm over the board
-      const yf = cy - sy * fit, zt = d.pcbTop + 0.25;
-      const wedge = k(CrossSection.ofPolygons([[[yf - sy * 0.5, zt], [yf + sy * 0.65, zt + 0.65], [yf - sy * 0.5, zt + 1.3]]], 'NonZero'));
-      const bump = k(up(wedge, x0, x1).transform([0, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1]));
-      list.push(post, bump);
-    }
-    return list;
   }
 
   // ---- Lid ----
@@ -836,7 +853,7 @@ export function build(wasm, p) {
       return [k(bar.transform([n[0], n[1], 0, 0, 0, 0, 1, 0, f.U[0], f.U[1], 0, 0, a[0], a[1], 0, 1]))];
     });
   }
-  const lidDrills = d.corners.map(([x, y]) => cyl(x, y, d.H - 1, d.H + p.lid + 1, SCREWS.M3.clear / 2));
+  const lidDrills = d.corners.map(([x, y]) => cyl(x, y, d.H - 1, d.H + p.lid + 1, SCREWS.M3.print / 2));
   for (const o of [...holes, ...vents].filter((h) => h.face === 'lid')) lidDrills.push(through(o, d.H - rimDepth - 1, d.H + p.lid + 1));
 
   const base = cut(join(solids), drills);
@@ -846,7 +863,7 @@ export function build(wasm, p) {
 
   const lift = Math.max(25, d.H * 0.9);
   const result = {
-    layout: d,
+    layout: d, holders: buildHolders(wasm, p, d, toMesh),
     parts: [
       { id: 'box', name: 'Box', mesh: toMesh(base), away: [0, 0, 0] },
       { id: 'lid', name: 'Lid', mesh: toMesh(lid), print: toMesh(lidPrint), away: [0, 0, lift] }

@@ -8,6 +8,8 @@
 // face away from the panel.
 // A board is built from its front-left corner, with z = 0 on the underside of the board.
 import * as THREE from 'three';
+import { BOARDS } from './boards.js';
+import { pushOf, screwLength } from './holders.js';
 
 // ---------- Materials ----------
 const cache = new Map();
@@ -49,8 +51,8 @@ class Kit extends THREE.Group {
   /** A flat picture lying on height z. */
   face(w, h, color, paint, x, y, z) { return this.put(new THREE.PlaneGeometry(w, h), painted(w, h, color, paint), x, y, z); }
   /** Circuit board with a printed top. */
-  pcb(w, h, color, { x = 0, y = 0, z = 0, t = 1.6, r = 0.8, holes = [], text = [] } = {}) {
-    const s = roundRect(w, h, r);
+  pcb(w, h, color, { x = 0, y = 0, z = 0, t = 1.6, r = 0.8, holes = [], text = [], outline = null } = {}) {
+    const s = outline ? new THREE.Shape(outline.map((q) => new THREE.Vector2(...q))) : roundRect(w, h, r);
     for (const [hx, hy, d] of holes) s.holes.push(new THREE.Path().absarc(hx, hy, d / 2, 0, Math.PI * 2, true));
     this.put(new THREE.ExtrudeGeometry(s, { depth: t, bevelEnabled: false, curveSegments: 10 }), plastic(color, 0.6), x, y, z);
     this.face(w, h, null, (g) => {
@@ -100,7 +102,7 @@ const BLUE = '#1e4fa6', BLACK = '#1a1a1c', PLUG = '#161616';
 const SPACER = 5;                                 // floor modules stand on spacers this high
 
 const lcd = (cols, rows, pw, ph, bw, bh, vw, vh, words) => (k) => {
-  k.pcb(pw, ph, '#1f7a3a', { z: -1.6, holes: [-1, 1].flatMap((a) => [-1, 1].map((b) => [a * (pw / 2 - 2.5), b * (ph / 2 - 2.5), 3.4])) });
+  k.pcb(pw, ph, '#1f7a3a', { z: -1.6, holes: [-1, 1].flatMap((a) => [-1, 1].map((b) => [a * (pw / 2 - 2.5), b * (ph / 2 - 2.5), 2.9])) });
   k.box(bw, bh, 6.4, plastic('#141414', 0.6), 0, 0, 0);
   k.face(vw, vh, '#2f6fb5', (g) => {
     const cw = vw / (cols + 1.2), ch = vh / (rows + 0.5);
@@ -176,7 +178,7 @@ const COMPONENTS = {
     k.box(7.6, 2.5, 2.5, plastic(PLUG), 0, -22.5, -4.1);
   },
   'ultrasonic': (k) => {
-    k.pcb(44.8, 20.5, BLUE, { z: -1.6, holes: [-1, 1].flatMap((a) => [-1, 1].map((b) => [a * 20.8, b * 8.7, 1.6])), text: [['HC-SR04', 0, 8, 1.8]] });
+    k.pcb(44.8, 20.5, BLUE, { z: -1.6, holes: [-1, 1].flatMap((a) => [-1, 1].map((b) => [a * 21, b * 8.5, 2])), text: [['HC-SR04', 0, 3.2, 1.6]] });
     for (const x of [-13, 13]) {
       k.rod(8, 12, metal('#c4c7ca', 0.3), x, 0, 0, 8, 40);
       k.rod(6.9, 0.2, plastic('#2b2d30', 0.9), x, 0, 12, 6.9, 36);
@@ -184,9 +186,11 @@ const COMPONENTS = {
     }
     k.edgePins(4, -9.5, -4.1);
     k.box(10, 6, 1.5, plastic(PLUG), 0, 3, -3.1);
+    k.soft(11, 4.4, 3.5, 2.1, metal('#d3d5d8', 0.25), 0, 7.5, 0);          // the crystal is on the front
+    for (let i = 0; i < 4; i++) k.dome(0.9, metal(), (i - 1.5) * 2.54, -8.65, 0, 1.6);
   },
   'pir': (k) => {
-    k.pcb(32.5, 24.5, '#1f6b3a', { z: -1.6, holes: [[-14.25, 0, 2.2], [14.25, 0, 2.2]] });
+    k.pcb(32.5, 24.5, '#1f6b3a', { z: -1.6, holes: [[-14, 0, 2], [14, 0, 2]] });
     const white = plastic('#f3f2ee', 0.45);
     k.rod(11.4, 4, white, 0, 0, 0, 11.4, 36);
     const cap = new THREE.SphereGeometry(11.2, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2); cap.rotateX(Math.PI / 2);
@@ -223,19 +227,19 @@ const COMPONENTS = {
     for (let i = -1; i <= 1; i++) k.box(0.6, 0.4, 5, metal(), i * 2.54, 0, -8);
   },
   'hw508': (k) => {
-    k.pcb(14.6, 18, BLUE, { y: -1.5, z: -7.6, text: [['S', -2.54, -7, 1.5], ['+', 0, -7, 1.5], ['\u2212', 2.54, -7, 1.5]] });
+    k.pcb(14.6, 18, BLUE, { y: -1.5, z: -7.6, holes: [[-5.1, -6, 2.4], [5.1, -6, 2.4]], text: [['S', -2.54, -7, 1.5], ['+', 0, -7, 1.5], ['\u2212', 2.54, -7, 1.5]] });
     k.rod(5.95, 8, plastic(PLUG, 0.45), 0, 0, -6, 5.95, 36); k.rod(1, 0.1, plastic('#5b5b60'), 0, 0, 2);
     k.edgePins(3, -10, -10.1);
   },
-  'tilt': (k) => {
-    k.box(14, 17.5, SPACER, plastic('#e9e2cf', 0.9), 0, 0, 0);
-    k.pcb(15, 18.5, '#17181a', { z: SPACER, text: [['KY-017', 0, -4, 1.4]] });
+  'tilt': (k, t, c) => {
+    if (!c.held) k.box(14, 17.5, SPACER, plastic('#e9e2cf', 0.9), 0, 0, 0);
+    k.pcb(15, 18.5, '#17181a', { z: SPACER, holes: [[-4.9, 3, 2.3], [4.9, 3, 2.3]], text: [['KY-017', 0, -4, 1.4]] });
     const glass = k.rod(2, 9, plastic('#cfe3ea', 0.15), 0, 0, 0); glass.rotation.x = Math.PI / 2; glass.position.set(0, 3, SPACER + 4.2);
     k.header(3, -2.54, -7.5, SPACER + 1.6);
   },
-  'mosfet': (k) => {
-    k.box(16, 33, SPACER, plastic('#e9e2cf', 0.9), 0, 0, 0);
-    k.pcb(17, 34, '#1b2c5e', { z: SPACER, text: [['MOSFET', 0, 2, 1.8]] });
+  'mosfet': (k, t, c) => {
+    if (!c.held) k.box(16, 33, SPACER, plastic('#e9e2cf', 0.9), 0, 0, 0);
+    k.pcb(17, 34, '#1b2c5e', { z: SPACER, holes: [[-7.05, 4, 2], [7.05, 4, 2]], text: [['MOSFET', 0, 2, 1.8]] });
     for (const x of [-4, 4]) k.box(6.5, 7, 2.3, plastic(PLUG), x, -4, SPACER + 1.6);
     k.terminal(2, -3.9, 12.6, SPACER + 1.6, 'x', '#2c7a3f', 3.8); k.terminal(2, 4.1, 12.6, SPACER + 1.6, 'x', '#2c7a3f', 3.8);
     k.header(2, -1.27, -15, SPACER + 1.6);
@@ -247,15 +251,15 @@ const COMPONENTS = {
       for (let i = 0; i < 17; i++) for (const s of [-1, 1]) for (let r = 0; r < 5; r++) g.fillRect((i - 8) * 2.54 - 0.5, s * (3.81 + r * 2.54) - 0.5, 1, 1);
     }, 0, 0, 8.53);
   },
-  'rcwl': (k) => {
+  'rcwl': (k, t, c) => {
     k.pcb(35.9, 17.3, '#1b7a3f', { z: SPACER, holes: [], text: [['RCWL-0516', 4, -7, 1.6]] });
     k.box(10, 4, 1.6, plastic(PLUG), -2, 0, SPACER + 1.6);
     k.box(3, 1.6, 1.2, plastic(PLUG), 8, 1, SPACER + 1.6);
     k.header(5, -16, -5.1, SPACER + 1.6, { dir: 'y' });
-    k.box(35, 16.4, SPACER, plastic('#e9e2cf', 0.9), 0, 0, 0);
+    if (!c.held) k.box(35, 16.4, SPACER, plastic('#e9e2cf', 0.9), 0, 0, 0);
   },
   'mpu': (k, t, c) => {
-    k.pcb(21, 16, BLUE, { z: SPACER, holes: [[-7.62, 5.5, 3], [7.62, 5.5, 3]], text: [['GY-521', 0, 5.4, 1.7]] });
+    k.pcb(21, 16, BLUE, { z: SPACER, holes: [[-7.85, 5.5, 3], [7.85, 5.5, 3]], text: [['GY-521', 0, 5.4, 1.7]] });
     k.box(4, 4, 0.9, plastic(PLUG), 0, 0.6, SPACER + 1.6);
     k.box(3, 1.6, 1.2, plastic(PLUG), 6, 0, SPACER + 1.6);
     k.header(8, -8.89, -6.3, SPACER + 1.6);
@@ -315,7 +319,7 @@ const COMPONENTS = {
   },
   'relay': (k, t, c) => {
     const z = SPACER + 1.6;
-    k.pcb(27, 34, '#17181a', { z: SPACER, holes: [-1, 1].flatMap((a) => [-1, 1].map((b) => [a * 10.3, b * 14.4, 3.4])), text: [['1 RELAY', -10.5, 0, 1.6, 1]] });
+    k.pcb(27, 34, '#17181a', { z: SPACER, holes: [-1, 1].flatMap((a) => [-1, 1].map((b) => [a * 10.3, b * 14.4, 3.1])), text: [['1 RELAY', -10.5, 0, 1.6, 1]] });
     k.box(15.4, 19.2, 15.5, plastic('#2a8fe6', 0.45), 1, 1.5, z);
     k.face(15.4, 19.2, null, (g) => { g.fillStyle = '#eaf4ff'; g.font = '700 1.7px Arial, sans-serif'; g.fillText('SRD-05VDC-SL-C', 0, 0); g.fillText('10A 250VAC', 0, 2.6); }, 1, 1.5, z + 15.53);
     k.terminal(3, 1, 13, z); k.header(3, 0, -12.6, z);
@@ -324,7 +328,7 @@ const COMPONENTS = {
   },
   'l298n': (k, t, c) => {
     const z = SPACER + 1.6;
-    k.pcb(43, 43, '#b3261e', { z: SPACER, holes: [-1, 1].flatMap((a) => [-1, 1].map((b) => [a * 18.5, b * 18.5, 3.2])), text: [['L298N', 4, 2, 2.4]] });
+    k.pcb(43, 43, '#b3261e', { z: SPACER, holes: [-1, 1].flatMap((a) => [-1, 1].map((b) => [a * 18.5, b * 18.5, 3])), text: [['L298N', 4, 2, 2.4]] });
     const black = plastic('#1a1a1a', 0.45);
     k.box(2, 23, 25, black, -16.5, 0, z); for (let i = 0; i < 7; i++) k.box(9, 1.2, 25, black, -12, -10.8 + i * 3.6, z);
     k.box(4.6, 20, 15, plastic('#202020', 0.6), -5, 0, z);
@@ -347,21 +351,39 @@ function spacers(k, t, c, h) {
 }
 const corners = (c) => (c.sx || c.sy ? (c.sx ? [-1, 1] : [0]).flatMap((a) => (c.sy ? [-1, 1] : [0]).map((b) => [a * c.sx / 2, b * c.sy / 2])) : []);
 
-/** The model of one component. c: the component from the design, info: its entry in PARTS, d: screw size in mm. */
-export function componentModel(c, info, t, d) {
+/**
+ * The model of one component. c: the component from the design, info: its entry in PARTS, d: screw size in mm.
+ * held: its printed holder from holders.js. The holder can move the component into the box, and has its own screws.
+ */
+export function componentModel(c, info, t, d, held = null) {
   const draw = COMPONENTS[c.part];
   if (!draw) return null;
-  const k = new Kit();
+  const k = new Kit(), s = info.shape === 'none' ? -1 : 1, { shift = [0, 0] } = info;
+  if (held) {
+    const part = new Kit();
+    draw(part, t, { ...c, info, held });
+    part.position.z = -s * pushOf(held, t, c.part);
+    k.add(part, holderScrews(held, t, s));
+    return k;
+  }
   draw(k, t, { ...c, info });
-  if (info.screw) {
-    const s = info.shape === 'none' ? -1 : 1, { shift = [0, 0] } = info;
-    for (const [x, y] of corners(c)) {
-      const one = new Kit();
-      one.screw(d, 0, 0, t, 7);
-      if (s < 0) one.rotation.y = Math.PI;       // the head stays outside the box
-      one.position.set(x + shift[0], y + shift[1], 0);
-      k.add(one);
-    }
+  if (info.screw) for (const [x, y] of corners(c)) k.add(screwAt(d, x + shift[0], y + shift[1], t, 7, s));
+  return k;
+}
+/** A screw with its head outside the box. s: -1 when the model stands on the panel and z points into the box. */
+function screwAt(d, x, y, t, long, s) {
+  const one = new Kit();
+  one.screw(d, 0, 0, t, long);
+  if (s < 0) one.rotation.y = Math.PI;
+  one.position.set(x, y, 0);
+  return one;
+}
+/** The M3 screws and nuts of a printed holder. */
+export function holderScrews(held, t, s) {
+  const k = new Kit();
+  for (const [x, y] of held.ears) {
+    k.add(screwAt(3, x, y, t, screwLength(held, t) - t, s));
+    k.rod(3.1, 2.4, metal('#b9bcc1'), x, y, s > 0 ? -held.stack + 0.1 : held.stack - 2.5, 3.1, 6);
   }
   return k;
 }
@@ -380,7 +402,7 @@ const usb = (k, x, y, z, w = 8.6, h = 3.2, long = 7.2) => { k.soft(w, h, long, h
 
 function devkit(k, l, w, z, { rows, first, name, usbW }) {
   const c = w / 2, t = z + 1.6;
-  k.pcb(l, w, '#1c1d20', { x: l / 2, y: c, z, r: 1.2, holes: name === 'V1' ? [-1, 1].flatMap((a) => [-1, 1].map((b) => [a * 23.35, b * 11.7, 3])) : [], text: [[name === 'V1' ? 'ESP32 DEVKIT V1' : 'ESP32-DevKitC', -8.4, 0, 1.5, 1]] });
+  k.pcb(l, w, '#1c1d20', { x: l / 2, y: c, z, r: 1.2, holes: name === 'V1' ? [-1, 1].flatMap((a) => [-1, 1].map((b) => [a * 23.35, b * 11.7, 3])) : [-1, 1].flatMap((a) => [-1, 1].map((b) => [a * (l / 2 - 2.2), b * (w / 2 - 2.2), 2.8])), text: [[name === 'V1' ? 'ESP32 DEVKIT V1' : 'ESP32-DevKitC', -8.4, 0, 1.5, 1]] });
   wroom(k, l - 26.1, c, t, 'ESP-WROOM-32');
   k.box(5, 5, 0.9, plastic('#1b1b1b'), 13.5, c + 1, t); k.box(3.5, 6.5, 1.6, plastic(PLUG), 20.5, c - 6, t); k.box(2.8, 3.5, 1.8, plastic('#e8a628'), 24, c + 5, t);
   tact(k, 4, c + 8.2, t); tact(k, 4, c - 8.2, t);
@@ -400,26 +422,13 @@ const BOARD_MODELS = {
   },
   'esp32-30': (k, l, w) => devkit(k, l, w, 0, { rows: 15, first: 9.6, name: 'V1', usbW: 7.6 }),
   'esp32-38': (k, l, w) => devkit(k, l, w, 0, { rows: 19, first: 4.6, name: 'C', usbW: 7.6 }),
-  'esp32-exp30': (k, l, w, holes) => {
-    k.pcb(l, w, '#232528', { x: l / 2, y: w / 2, r: 2, holes: holes.map(([x, y]) => [x - l / 2, y - w / 2, 3.4]), text: [['ESP32 30P Expansion board', 6, -24.6, 1.9]] });
-    for (const y of [14.1, 39.5]) k.socket(15, 21, y, 1.6);
-    for (const [y, dir] of [[10.5, -1], [43.1, 1]]) ['#161616', '#e23b33', '#f2c418'].forEach((c, i) => k.header(15, 21, y + dir * i * 2.54, 1.6, { color: c }));
-    k.box(6.5, 3.5, 1.6, plastic(PLUG), 13, 17, 1.6); k.rod(3.2, 6, plastic('#2a2d34', 0.4), 14, 24, 1.6); k.rod(3.2, 6, plastic('#2a2d34', 0.4), 14, 31.5, 1.6);
-    const dev = new Kit();
-    devkit(dev, 51.5, 28.3, 12.6, { rows: 15, first: 9.6, name: 'V1', usbW: 7.6 });
-    dev.position.set(11.4, 12.65, 0);
-    k.add(dev);
-  },
-  'esp32-exp38': (k, l, w) => {
-    k.pcb(l, w, '#4a2a6b', { x: l / 2, y: w / 2, r: 2, text: [['ESP32 38P Expansion board', 6, -29, 1.9]] });
-    for (const y of [18.3, 43.7]) k.socket(19, 28.4, y, 1.6);
-    for (const [y, dir] of [[10.68, -1], [51.32, 1]]) ['#161616', '#e23b33', '#f2c418'].forEach((c, i) => k.header(19, 28.4, y + dir * i * 2.54, 1.6, { color: c }));
-    k.box(6.5, 3.5, 1.6, plastic(PLUG), 20, 6, 1.6);
-    const dev = new Kit();
-    devkit(dev, 55, 28, 12.6, { rows: 19, first: 4.6, name: 'C', usbW: 7.6 });
-    dev.position.set(23.8, 17, 0);
-    k.add(dev);
-  },
+  // Measured from photos of the San3a boards. `edge`: the far end has a step on both sides.
+  'esp32-exp30': (k, l, w) => expansion(k, l, w, 'esp32-exp30', { color: '#232528', name: 'ESP32 30P', edge: [[65.7, 2.2], [68.5, 5], [68.5, 38], [65.7, 41.5]],
+    sockets: [15, 25.1, [14.1, 39.5], '#161616'], rows: [13, 29.8, [10.5, 7.96, 5.42], [43.1, 45.64, 48.18], ['#161616', '#161616', '#161616']],
+    blocks: [[17.7, 6], [17.7, 44.8]], caps: [[16.5, 15.6], [17.1, 25]], chip: [8.9, 27.7], dev: [51.5, 28.3, 15.5, 'V1'] }),
+  'esp32-exp38': (k, l, w) => expansion(k, l, w, 'esp32-exp38', { color: '#4a2a6b', name: 'ESP32S 38P', edge: [[75, 0], [77.5, 2.6], [77.5, 37], [75, 40.5]],
+    sockets: [19, 26.9, [13.7, 36.5, 39.1], '#e8b92c'], rows: [17, 29.2, [9.7, 7.1, 4.5], [43.6, 46.2, 48.8], ['#161616', '#e23b33', '#e8b92c']],
+    blocks: [[16.6, 4.7], [18.3, 44.2]], caps: [[18.2, 14.5], [19.1, 23.3]], chip: [10.2, 26.7], dev: [55, 28, 22.3, 'C'] }),
   'uno': (k, l, w, holes) => arduino(k, l, w, holes, false),
   'mega': (k, l, w, holes) => arduino(k, l, w, holes, true),
   'nano': (k, l, w) => {
@@ -450,6 +459,21 @@ const BOARD_MODELS = {
     if (l > 25 && w > 20) k.box(10, 10, 1.6, plastic(PLUG), l / 2, w / 2, t);
   }
 };
+
+/** An expansion board with its ESP32 plugged in. sockets, rows: how many pins, the first one, and where the rows are. */
+function expansion(k, l, w, id, { color, name, edge, sockets: [pins, from, lines, tint], rows: [n, rowFrom, front, back, colors], blocks, caps, chip, dev: [dl, dw, at, kind] }) {
+  const { holes, hole } = BOARDS[id], outline = [[0, 0], [edge[0][0], 0], ...edge, [edge.at(-1)[0], w], [0, w]];
+  k.pcb(l, w, color, { x: l / 2, y: w / 2, outline: outline.map(([x, y]) => [x - l / 2, y - w / 2]), holes: holes.map(([x, y]) => [x - l / 2, y - w / 2, hole]), text: [[`${name} Expansion board`, 6, 0, 1.9]] });
+  for (const y of lines) k.socket(pins, from, y, 1.6, 8.5, 'x', tint);
+  for (const side of [front, back]) colors.forEach((c, i) => k.header(n, rowFrom, side[i], 1.6, { color: c }));
+  for (const [x, y] of blocks) k.header(4, x, y, 1.6, { rows: 2 });
+  for (const [x, y] of caps) k.rod(3.1, 5.8, metal('#c4c7ca'), x, y, 1.6);
+  k.box(3.5, 6.5, 1.6, plastic(PLUG), ...chip, 1.6);
+  const dev = new Kit();
+  devkit(dev, dl, dw, 12.6, { rows: pins, first: from - at, name: kind, usbW: 7.6 });
+  dev.position.set(at, (lines[0] + lines.at(-1)) / 2 - dw / 2, 0);
+  k.add(dev);
+}
 
 function arduino(k, l, w, holes, mega) {
   k.pcb(l, w, '#0b6a78', { x: l / 2, y: w / 2, r: 2, holes: holes.map(([x, y]) => [x - l / 2, y - w / 2, 3.2]), text: [[mega ? 'MEGA 2560' : 'UNO', mega ? -6 : 8, 11, 3.6]] });

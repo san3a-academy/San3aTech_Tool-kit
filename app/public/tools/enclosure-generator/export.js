@@ -1,7 +1,7 @@
 // Writes the 3D files. Everything happens in the browser; nothing is uploaded.
 
 /** Binary STL for one mesh. */
-export function toSTL({ positions: v, indices: t }) {
+export function stlBytes({ positions: v, indices: t }) {
   const n = t.length / 3;
   const view = new DataView(new ArrayBuffer(84 + n * 50));
   view.setUint32(80, n, true);
@@ -14,8 +14,9 @@ export function toSTL({ positions: v, indices: t }) {
     nrm.forEach((x, j) => view.setFloat32(o + j * 4, x / len, true));
     [a, b, c].forEach((p, q) => { for (let j = 0; j < 3; j++) view.setFloat32(o + 12 + q * 12 + j * 4, v[p + j], true); });
   }
-  return new Blob([view.buffer], { type: 'model/stl' });
+  return new Uint8Array(view.buffer);
 }
+export const toSTL = (mesh) => new Blob([stlBytes(mesh)], { type: 'model/stl' });
 
 /** One 3MF file (millimetres) with several named parts, placed side by side for printing. */
 export function to3MF(parts) {
@@ -32,7 +33,7 @@ export function to3MF(parts) {
     for (let j = 0; j < v.length; j += 3) vs.push(`<vertex x="${f(v[j])}" y="${f(v[j + 1])}" z="${f(v[j + 2])}"/>`);
     const t = mesh.indices;
     for (let j = 0; j < t.length; j += 3) ts.push(`<triangle v1="${t[j]}" v2="${t[j + 1]}" v3="${t[j + 2]}"/>`);
-    return `<object id="${i + 1}" type="model" name="${name}"><mesh><vertices>${vs.join('')}</vertices><triangles>${ts.join('')}</triangles></mesh></object>`;
+    return `<object id="${i + 1}" type="model" name="${name.replace(/[<>&"]/g, '')}"><mesh><vertices>${vs.join('')}</vertices><triangles>${ts.join('')}</triangles></mesh></object>`;
   });
   const head = '<?xml version="1.0" encoding="UTF-8"?>\n';
   return zip({
@@ -52,14 +53,14 @@ const crc32 = (bytes) => {
   return (c ^ 0xffffffff) >>> 0;
 };
 
-/** A plain zip without compression. A 3MF file is a zip too. files: { name: text } */
+/** A plain zip without compression. A 3MF file is a zip too. files: { name: text or bytes } */
 export function zip(files, type = 'application/zip') {
   const enc = new TextEncoder();
   const body = [], dir = [];
   let at = 0, dirSize = 0;
   const entries = Object.entries(files);
   for (const [name, text] of entries) {
-    const n = enc.encode(name), data = enc.encode(text);
+    const n = enc.encode(name), data = typeof text === 'string' ? enc.encode(text) : text;
     const common = new DataView(new ArrayBuffer(26));    // fields shared by both kinds of header
     common.setUint16(0, 20, true);                       // version needed
     common.setUint16(8, 0x21, true);                     // date: 1 Jan 1980

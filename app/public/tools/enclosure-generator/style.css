@@ -35,7 +35,7 @@ main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1
 .result { background: var(--panel); border-top: 1px solid var(--line); padding: 14px 20px 18px; }
 #facts { display: flex; flex-wrap: wrap; gap: 4px 28px; margin: 0 0 10px; }
 #facts div { display: flex; gap: 6px; }
-#facts dt { color: var(--muted); }
+#facts dt { flex: none; color: var(--muted); }
 #facts dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; }
 #messages { list-style: none; margin: 0; padding: 0; max-height: 110px; overflow: auto; font-size: 15px; }
 #messages li { padding: 6px 10px; margin-bottom: 6px; border-radius: 4px; background: #FDF1DC; color: #6B3F00; }

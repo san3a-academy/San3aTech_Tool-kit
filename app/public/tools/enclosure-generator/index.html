@@ -18,6 +18,7 @@
   <link rel="modulepreload" href="plates.js">
   <link rel="modulepreload" href="viewer.js">
   <link rel="modulepreload" href="models.js">
+  <link rel="modulepreload" href="holders.js">
   <link rel="modulepreload" href="vendor/manifold.js">
   <link rel="modulepreload" href="vendor/three.module.min.js">
   <link rel="modulepreload" href="vendor/three.core.min.js">
@@ -40,7 +41,7 @@
           <button type="button" data-view="closed">Assembled</button>
           <button type="button" data-view="open" aria-pressed="true">Exploded</button>
           <button type="button" data-view="sheet" class="only-laser">Cut sheet</button>
-          <button type="button" data-view="print" class="only-print">Print layout</button>
+          <button type="button" data-view="print" class="only-prints">Print layout</button>
           <button type="button" data-view="wires" class="only-bench" hidden>Wiring</button>
           <button type="button" data-view="bom">Parts list</button>
         </div>
@@ -59,6 +60,7 @@
           <button type="button" class="btn only-laser" id="dlDxf" disabled>DXF</button>
           <button type="button" class="btn only-laser" id="dlSvg" disabled>SVG</button>
           <button type="button" class="btn only-laser" id="dlScad" disabled>OpenSCAD</button>
+          <button type="button" class="btn only-holders" id="dlHold" disabled>Holders (STL)</button>
           <button type="button" class="btn" id="dlCsv" disabled>Parts list (CSV)</button>
           <button type="button" class="btn primary only-print" id="dl3mf" disabled>Download all parts (3MF)</button>
           <button type="button" class="btn only-print" id="dlBase" disabled>Box (STL)</button>
@@ -117,6 +119,7 @@
           <label class="wide">Hold the board with
             <select id="mount">
               <option value="posts" id="mountPosts">Screw posts</option>
+              <option value="cradle" id="mountCradle">Printed holder (M3 screws)</option>
               <option value="corners" id="mountCorners">Click-in corners</option>
               <option value="none">Nothing</option>
             </select></label>
@@ -152,8 +155,12 @@
           <button type="button" class="btn" id="addCut">Add to the box</button>
         </div>
         <div id="cuts"></div>
-        <div class="grid"><label data-num="fit" data-step="0.05"><span>Tolerance around parts</span></label></div>
-        <p class="note">Extra room on every side of a component in its opening. 0.2 mm is a good start.</p>
+        <button type="button" class="btn" id="holdAll">Use printed holders with M3 screws</button>
+        <div class="grid">
+          <label data-num="fit" data-step="0.05"><span>Tolerance around parts</span></label>
+          <label data-num="shrink" data-step="0.05"><span>Extra for 3D-printed holes</span></label>
+        </div>
+        <p class="note">Both are added on every side. Printed plastic shrinks, so printed holes come out about 0.4 mm smaller: holes for M3 are drawn 4 mm wide.</p>
       </fieldset>
 
       <fieldset class="only-board">

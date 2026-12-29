@@ -56,8 +56,9 @@ const BENCH_BOARDS = {
   'esp32-s3-devkitc-1-n16r8': { id: 'esp32-s3', first: 4.5 },
   'esp32-devkit-v1-30': { id: 'esp32-30', first: 9.6 },
   'esp32-devkitc-38': { id: 'esp32-38', first: 4.6 },
-  'esp32-devkit-v1-30+': { id: 'esp32-exp30', first: 21 },
-  'esp32-devkitc-38+': { id: 'esp32-exp38', first: 28.4 }
+  'esp32-devkit-v1-30+': { id: 'esp32-exp30', first: 25.1 },
+  // The Bench draws this board 62 mm wide. The real one is 54 mm: its header rows are 3.3 mm closer to the ESP32.
+  'esp32-devkitc-38+': { id: 'esp32-exp38', first: 26.9, middle: 26.4, closer: 3.3 }
 };
 
 // ---------- Reading files and links ----------
@@ -138,9 +139,13 @@ export function toCircuit(name, text, { parseCircuit, buildNetlist, partDef, boa
   const known = BENCH_BOARDS[doc.board.type + (doc.board.expansion ? '+' : '')], model = boardModel(doc.board), size = BOARDS[known.id];
   const last = Math.max(...model.pins.filter((q) => !q.expansion).map((q) => q.y));
   // The Bench draws the board upright with the USB port at the bottom. Here the USB port is on the left.
+  const across = (q) => {
+    const off = model.size.w / 2 - q.x;
+    return (known.middle ? known.middle + off : size.w / 2 + off * size.w / model.size.w) - (q.expansion ? Math.sign(off) * (known.closer ?? 0) : 0);
+  };
   const boardPins = new Map(model.pins.map((q) => [pinIdOf(q), {
     pin: pinIdOf(q), label: q.gpio !== undefined ? `GPIO${q.gpio}` : q.kind === 'ground' ? 'GND' : q.power ?? q.label,
-    x: round(known.first + last - q.y), y: round(size.w * (1 - q.x / model.size.w)),
+    x: round(known.first + last - q.y), y: round(across(q)),
     // On an expansion board the ESP32's own pins are in the sockets. The DC input is only used when a wire goes there.
     free: (!doc.board.expansion || !!q.expansion) && !pinIdOf(q).startsWith('DC')
   }]));
