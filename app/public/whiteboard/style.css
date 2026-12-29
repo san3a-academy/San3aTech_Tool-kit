@@ -591,7 +591,7 @@ body.view-only #view-only-pill {
 
 /* ---------- San3a Academy brand layer (UI only) ---------- */
 #topbar { background: var(--s3-brand-night); border-bottom-color: var(--glass-border); }
-.brand-logo { height: 32px; width: auto; display: block; }
+.brand-logo { height: 38px; width: auto; display: block; }
 .topbar-left .brand {
     font: var(--s3-text-label);
     text-transform: uppercase;
@@ -601,7 +601,7 @@ body.view-only #view-only-pill {
     border-left: 1px solid var(--glass-border);
 }
 .landing-card { border-radius: var(--s3-radius-none); }
-.landing-card .landing-logo { height: 48px; width: auto; display: block; margin: 0 auto 20px; }
+.landing-card .landing-logo { height: 64px; width: auto; display: block; margin: 0 auto 20px; }
 .landing-card h1 { font-family: var(--s3-font-heading); }
 #share-dialog { border-radius: var(--s3-radius-none); }
 #share-dialog h2, #share-dialog h3 { font-family: var(--s3-font-heading); }

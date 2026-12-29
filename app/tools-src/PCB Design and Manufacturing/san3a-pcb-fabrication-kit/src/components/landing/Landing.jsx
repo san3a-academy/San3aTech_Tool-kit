@@ -114,7 +114,7 @@ export default function Landing() {
                             </p>
                         </div>
                         <img className="hidden w-40 self-center justify-self-end dark:hidden md:block" src={LOGO.primaryRed} alt="San3a Academy" />
-                        <img className="hidden w-40 self-center justify-self-end dark:md:block" src={LOGO.primaryWhite} alt="San3a Academy" />
+                        <img className="hidden w-40 self-center justify-self-end dark:md:block" src={LOGO.onWhite} alt="San3a Academy" />
                     </div>
 
                     <div className="mt-8 grid gap-4 md:grid-cols-2">

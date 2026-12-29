@@ -470,7 +470,7 @@ header {
 }
 
 .logo { color: #FFFFFF; gap: 12px; }
-.logo .s3-logo { height: 40px; width: auto; display: block; }
+.logo .s3-logo { height: 46px; width: auto; display: block; }
 .logo .logo-label {
   font: var(--s3-text-label);
   text-transform: uppercase;

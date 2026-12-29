@@ -191,7 +191,8 @@ One design object (saved as `design.json`) feeds all of them, so the 3D view and
 
 - **Static page**: put it in `app/public/` (for example `app/public/tools/my-tool.html`).
   - For a smooth change from the dashboard, copy the inline `@view-transition` `<style>` line from the head of another tool page, and load scripts with `defer`.
-- **General tool**: add a link in the sidebar (`app/src/App.tsx`) and a card in `app/src/pages/Dashboard.tsx`.
+- **General tool**: add a link in the sidebar (`app/src/App.tsx`) and a card in `app/src/pages/Dashboard.tsx`. The QR and GIF pages have their own copy of that menu: add the link in `app/public/tools/qr-generator.html` and `video-to-gif.html` too.
+- **Logo**: every page shows the San3a Academy logo in its top bar, also on phones. On a dark background use `/brand/san3a-academy-logo-on-white.png`, on a white one `/brand/san3a-academy-logo.png`.
 - **Course tool**: add an entry to that course's `tools` list in `app/src/pages/CoursesHub.tsx`.
 - **Separate app with its own build**: keep the source in `app/tools-src/` and build its output into `app/public/`, like the PCB kit.
 - **Pages that need the Worker** (a password check, an API): add the path to `run_worker_first` in `app/wrangler.jsonc` and handle it in `app/worker/index.ts`. Without the first step the Worker never sees the request.

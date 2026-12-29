@@ -4,6 +4,8 @@ export const PRODUCT_NAME = "San3a Academy PCB fabrication kit";
 export const LOCAL_MODS_PATH = `${base}tools/mods-mill-2d-pcb/index.html`;
 export const LOGO = {
     // Official lockups. The brand approves only the red ink, on white or brand-night.
+    // For dark places: the red logo on a white plate (the brand has no white version)
+    onWhite: `${base}brand/logos/san3a-academy-logo-on-white.png`,
     primaryRed: `${base}brand/logos/san3a-academy-logo-primary.png`,
     primaryWhite: `${base}brand/logos/san3a-academy-logo-primary.png`,
     symbolWhite: `${base}brand/logos/san3a-academy-logo-stacked.png`,

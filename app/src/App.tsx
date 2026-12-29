@@ -113,7 +113,7 @@ function App() {
             </button>
 
             <div className="px-6 pt-6 pb-5">
-              <img src="/brand/san3a-academy-logo.png" alt="San3a Academy" className="h-12 w-auto object-contain" />
+              <img src="/brand/san3a-academy-logo-on-white.png" alt="San3a Academy" className="h-16 w-auto object-contain" />
               <p className="mt-3 s3-eyebrow text-white/70">Toolkit</p>
             </div>
             <div className="s3-stripes" aria-hidden="true"><span /><span /><span /><span /><span /><span /><span /><span /></div>
@@ -152,15 +152,21 @@ function App() {
 
           {/* Main Content */}
           <main className="flex-1 relative overflow-hidden flex flex-col">
-            {/* Mobile Menu Button */}
-            <button
-              onClick={() => setSidebarOpen(true)}
-              className="lg:hidden fixed top-4 left-4 z-20 p-2 bg-brand-night rounded-sm shadow-lg text-white hover:bg-brand-wine"
-              aria-label="Open sidebar"
-            >
-              <Menu size={24} />
-            </button>
+            {/* Phones and tablets: the side menu is closed, so the menu button and the logo sit in a bar on top */}
+            <div className="lg:hidden flex shrink-0 items-center gap-3 bg-brand-night px-4 py-2">
+              <button
+                onClick={() => setSidebarOpen(true)}
+                className="p-2 rounded-sm text-white hover:bg-brand-wine"
+                aria-label="Open sidebar"
+              >
+                <Menu size={24} />
+              </button>
+              <Link to="/" aria-label="San3a Academy Toolkit, dashboard">
+                <img src="/brand/san3a-academy-logo-on-white.png" alt="" className="h-11 w-auto" />
+              </Link>
+            </div>
 
+            <div className="flex-1 min-h-0">
             <Suspense fallback={<p className="p-8" role="status">Loading…</p>}>
             <Routes>
               <Route path="/" element={<Dashboard />} />
@@ -172,6 +178,7 @@ function App() {
               <Route path="/courses/debugging/developer" element={<DebuggingGate><DeveloperEditor /></DebuggingGate>} />
             </Routes>
             </Suspense>
+            </div>
           </main>
         </div>
       </Router>

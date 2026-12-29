@@ -41,63 +41,51 @@
     <aside class="sidebar" id="sidebar">
         <div class="sidebar-header">
             <div class="logo">
-                <img class="s3-logo" src="/brand/san3a-academy-logo.png" alt="San3a Academy">
+                <img class="s3-logo" src="/brand/san3a-academy-logo-on-white.png" alt="San3a Academy">
                 <span class="logo-text">Toolkit</span>
             </div>
         </div>
 
-        <nav class="sidebar-nav">
-            <a href="../index.html" class="nav-item">
-                <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-                    <path
-                        d="M3 10H8M8 10C8 11.6569 9.34315 13 11 13H12C13.6569 13 15 11.6569 15 10C15 8.34315 13.6569 7 12 7H11C9.34315 7 8 8.34315 8 10Z"
-                        stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-                    <rect x="2" y="2" width="16" height="16" rx="3" stroke="currentColor" stroke-width="2" />
-                </svg>
+        <!-- The same menu as the dashboard (app/src/App.tsx). Change both when a tool is added. -->
+        <nav class="sidebar-nav" aria-label="Toolkit">
+            <a href="/" class="nav-item">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
                 <span>Dashboard</span>
             </a>
 
             <div class="nav-section">
-                <div class="nav-section-title">Tools</div>
-
-                <a href="qr-generator.html" class="nav-item active">
-                    <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-                        <rect x="2" y="2" width="7" height="7" stroke="currentColor" stroke-width="2" />
-                        <rect x="11" y="2" width="7" height="7" stroke="currentColor" stroke-width="2" />
-                        <rect x="2" y="11" width="7" height="7" stroke="currentColor" stroke-width="2" />
-                        <rect x="11" y="11" width="7" height="7" stroke="currentColor" stroke-width="2" />
-                    </svg>
-                    <span>QR Generator</span>
-                </a>
-
-                <a href="video-to-gif.html" class="nav-item">
-                    <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-                        <path
-                            d="M4 12V8C4 5.79086 5.79086 4 8 4H12C14.2091 4 16 5.79086 16 8V12C16 14.2091 14.2091 16 12 16H8C5.79086 16 4 14.2091 4 12Z"
-                            stroke="currentColor" stroke-width="2" />
-                        <path d="M8 8V12L12 10L8 8Z" fill="currentColor" />
-                    </svg>
-                    <span>Video to GIF</span>
+                <div class="nav-section-title">Courses</div>
+                <a href="/courses" class="nav-item">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></svg>
+                    <span>Courses</span>
                 </a>
             </div>
 
             <div class="nav-section">
-                <div class="nav-section-title">Resources</div>
-
-                <a href="#" class="nav-item">
-                    <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-                        <path d="M4 6H16M4 10H16M4 14H16" stroke="currentColor" stroke-width="2"
-                            stroke-linecap="round" />
-                    </svg>
-                    <span>Documentation</span>
+                <div class="nav-section-title">General Tools</div>
+                <a href="/tools/qr-generator.html" class="nav-item active" aria-current="page">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/></svg>
+                    <span>QR Generator</span>
                 </a>
-
-                <a href="#" class="nav-item">
-                    <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-                        <circle cx="10" cy="10" r="7" stroke="currentColor" stroke-width="2" />
-                        <path d="M10 7V10L12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-                    </svg>
-                    <span>Updates</span>
+                <a href="/tools/video-to-gif.html" class="nav-item">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg>
+                    <span>Video to GIF</span>
+                </a>
+                <a href="/whiteboard/" class="nav-item" target="_blank" rel="noreferrer">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15.707 21.293a1 1 0 0 1-1.414 0l-1.586-1.586a1 1 0 0 1 0-1.414l5.586-5.586a1 1 0 0 1 1.414 0l1.586 1.586a1 1 0 0 1 0 1.414z"/><path d="m18 13-1.375-6.874a1 1 0 0 0-.746-.776L3.235 2.028a1 1 0 0 0-1.207 1.207L5.35 15.879a1 1 0 0 0 .776.746L13 18"/><path d="m2.3 2.3 7.286 7.286"/><circle cx="11" cy="11" r="2"/></svg>
+                    <span>Online Whiteboard</span>
+                </a>
+                <a href="/tools/diagram-studio/" class="nav-item">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect width="8" height="8" x="13" y="13" rx="2"/></svg>
+                    <span>Diagram Studio</span>
+                </a>
+                <a href="/tools/enclosure-generator/" class="nav-item">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>
+                    <span>Enclosure Generator</span>
+                </a>
+                <a href="/calendar/" class="nav-item">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/><path d="M8 14h.01"/><path d="M12 14h.01"/><path d="M16 14h.01"/><path d="M8 18h.01"/><path d="M12 18h.01"/><path d="M16 18h.01"/></svg>
+                    <span>Crash Courses Calendar</span>
                 </a>
             </div>
         </nav>
@@ -122,6 +110,8 @@
                     <path d="M3 12H21M3 6H21M3 18H21" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
                 </svg>
             </button>
+
+            <img class="topbar-logo" src="/brand/san3a-academy-logo-on-white.png" alt="San3a Academy">
 
             <div class="topbar-title">
                 <h1>QR Code Generator</h1>

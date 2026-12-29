@@ -15,7 +15,7 @@
   font-family: var(--s3-font-body);
 }
 .s3-nav__brand { display: flex; align-items: center; gap: var(--s3-space-4); color: #FFFFFF; text-decoration: none; min-width: 0; }
-.s3-nav__logo { height: 40px; width: auto; display: block; flex: none; }
+.s3-nav__logo { height: 48px; width: auto; display: block; flex: none; }
 .s3-nav__title { font: var(--s3-text-heading-sm); color: #FFFFFF; margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .s3-nav__links { display: flex; align-items: center; flex-wrap: wrap; gap: var(--s3-space-6); list-style: none; margin: 0; padding: 0; }
 .s3-nav a.s3-nav__link,
@@ -74,5 +74,5 @@
 
 @media (max-width: 640px) {
   .s3-nav { padding-inline: var(--s3-space-4); gap: var(--s3-space-3); flex-wrap: wrap; }
-  .s3-nav__logo { height: 32px; }
+  .s3-nav__logo { height: 40px; }
 }

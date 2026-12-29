@@ -10,12 +10,12 @@ export default function Navbar() {
     return (
         <header className="s3-site-header s3-on-dark shrink-0">
             <nav aria-label="Main" className="flex h-16 items-center justify-between gap-4 px-4">
-                <Link to="/" className="flex min-w-0 items-center gap-3 py-2" aria-label={`${PRODUCT_NAME}, home`}>
-                    <img className="h-10 w-auto" src={LOGO.primaryRed} alt="San3a Academy" />
+                <Link to="/" className="flex shrink-0 items-center gap-3 py-2" aria-label={`${PRODUCT_NAME}, home`}>
+                    <img className="h-12 w-auto shrink-0" src={LOGO.onWhite} alt="San3a Academy" />
                     <span className="hidden truncate border-l border-white/20 pl-3 text-xs font-semibold uppercase tracking-[0.12em] text-slate-300 sm:block">PCB fabrication kit</span>
                 </Link>
 
-                <div className="flex items-center gap-1">
+                <div className="flex min-w-0 items-center gap-1 overflow-x-auto whitespace-nowrap">
                     <NavLink
                         to="/"
                         end
